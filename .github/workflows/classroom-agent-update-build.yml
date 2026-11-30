@@ -1,0 +1,27 @@
+name: ClassroomAgent update build
+
+on:
+  push:
+    branches:
+      - feature/automatic-updates
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build-agent:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore ClassroomAgent
+        run: dotnet restore WorkerService1/WorkerService1.csproj
+
+      - name: Build ClassroomAgent
+        run: dotnet build WorkerService1/WorkerService1.csproj --configuration Release --no-restore
