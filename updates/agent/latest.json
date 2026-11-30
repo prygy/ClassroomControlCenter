@@ -5,6 +5,6 @@
   ],
   "version": "1.0.4.0",
   "downloadUrl": "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-agent-v1.0.4.0/ClassroomAgent-Setup.exe",
-  "sha256": "5b2966389fda9e0a88f229f973f5f43e0339adb7be9fc2eac0e42fd1d7605294",
+  "sha256": "669039fdde079f880e79947d61d73c527cc62a0c0cc838391771a521f05db9ec",
   "releaseNotes": "Тест автоматического обновления агента до версии 1.0.4.0 на компьютере Server."
 }
