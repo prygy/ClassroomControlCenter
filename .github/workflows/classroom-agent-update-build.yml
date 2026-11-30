@@ -1,4 +1,4 @@
-name: ClassroomAgent update build
+name: ClassroomAgent installer build
 
 on:
   push:
@@ -7,9 +7,10 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
-  build-agent:
+  build-installer:
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -20,8 +21,58 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Restore ClassroomAgent
-        run: dotnet restore WorkerService1/WorkerService1.csproj
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
 
-      - name: Build ClassroomAgent
-        run: dotnet build WorkerService1/WorkerService1.csproj --configuration Release --no-restore
+      - name: Publish ClassroomAgent
+        run: >
+          dotnet publish WorkerService1/WorkerService1.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          --output ClassroomAgentInstaller/publish
+
+      - name: Publish ClassroomAgentTray
+        run: >
+          dotnet publish AgentTray/ClassroomAgentTray.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          --output ClassroomAgentInstaller/TrayPublish
+
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup compiler ISCC.exe was not found."
+          }
+          & $iscc "ClassroomAgentInstaller/ClassroomAgent.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
+          }
+          $installer = "ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe"
+          if (-not (Test-Path $installer)) {
+            throw "Installer output was not created: $installer"
+          }
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          "$hash  ClassroomAgent-Setup.exe" | Set-Content "ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe.sha256.txt" -Encoding ascii
+
+      - name: Upload ready installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClassroomAgent-Setup-1.0.1
+          path: |
+            ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe
+            ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe.sha256.txt
+          if-no-files-found: error
+          retention-days: 30
