@@ -1,5 +1,5 @@
 #define MyAppName "ClassroomAgent"
-#define MyAppVersion "1.0.2"
+#define MyAppVersion "1.0.3"
 #define MyAppPublisher "Classroom Control"
 
 [Setup]
