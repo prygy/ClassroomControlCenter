@@ -30,6 +30,7 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
     private readonly Label lblSearchIcon = new();
     private readonly ComboBox cmbFilter = new();
     private readonly Button btnRefresh = new();
+    private readonly Button btnAgentUpdate = new();
     private readonly Button btnLock = new();
     private readonly Button btnUnlock = new();
     private readonly ProgressBar progress = new();
@@ -110,15 +111,16 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         var toolsPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
+            ColumnCount = 4,
             RowCount = 1,
             BackColor = Color.Transparent,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
         toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280F));
-        toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150F));
+        toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230F));
+        toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155F));
+        toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135F));
         toolsPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         toolsPanelRef = toolsPanel;
 
@@ -171,9 +173,34 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         btnRefresh.MinimumSize = new Size(120, 0);
         btnRefresh.Click += async (_, _) => await RefreshComputersStatusAsync();
 
+        btnAgentUpdate.Text = "⇧  Обновить агенты";
+        btnAgentUpdate.Dock = DockStyle.Fill;
+        btnAgentUpdate.Margin = new Padding(0, 4, 8, 4);
+        btnAgentUpdate.FlatStyle = FlatStyle.Flat;
+        btnAgentUpdate.FlatAppearance.BorderSize = 1;
+        btnAgentUpdate.FlatAppearance.BorderColor = ThemeManager.BorderSubtle;
+        btnAgentUpdate.UseVisualStyleBackColor = false;
+        btnAgentUpdate.BackColor = ThemeManager.BgCard;
+        btnAgentUpdate.ForeColor = ThemeManager.TextPrimary;
+        btnAgentUpdate.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        btnAgentUpdate.Cursor = Cursors.Hand;
+        btnAgentUpdate.Click += (_, _) =>
+        {
+            var classroom = ConfigService.GetSelectedClassroom();
+            if (classroom == null || classroom.Computers.Count == 0)
+            {
+                MessageBox.Show(this, "В выбранном кабинете нет компьютеров.", "Обновление агентов",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            using var dialog = new AgentUpdateDialog(classroom.Computers);
+            dialog.ShowDialog(FindForm());
+        };
+
         toolsPanel.Controls.Add(new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent }, 0, 0);
         toolsPanel.Controls.Add(searchHost, 1, 0);
-        toolsPanel.Controls.Add(btnRefresh, 2, 0);
+        toolsPanel.Controls.Add(btnAgentUpdate, 2, 0);
+        toolsPanel.Controls.Add(btnRefresh, 3, 0);
         toolbar.Controls.Add(heading, 0, 0);
         toolbar.Controls.Add(toolsPanel, 0, 1);
 
@@ -351,24 +378,30 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
     {
         if (toolsPanelRef == null || root.Width <= 0) return;
 
-        // When content area is narrow, shrink search column so refresh stays visible
+        // Keep update and refresh actions visible while adapting the search width.
         int available = root.ClientSize.Width - Padding.Horizontal;
-        if (available < 520)
+        if (available < 620)
         {
-            toolsPanelRef.ColumnStyles[1].Width = Math.Max(140, available - 280);
-            toolsPanelRef.ColumnStyles[2].Width = 120;
+            toolsPanelRef.ColumnStyles[1].Width = Math.Max(120, available - 330);
+            toolsPanelRef.ColumnStyles[2].Width = 42;
+            toolsPanelRef.ColumnStyles[3].Width = 42;
+            btnAgentUpdate.Text = "⇧";
             btnRefresh.Text = "↻";
         }
-        else if (available < 700)
+        else if (available < 780)
         {
-            toolsPanelRef.ColumnStyles[1].Width = 220;
-            toolsPanelRef.ColumnStyles[2].Width = 140;
+            toolsPanelRef.ColumnStyles[1].Width = 175;
+            toolsPanelRef.ColumnStyles[2].Width = 42;
+            toolsPanelRef.ColumnStyles[3].Width = 125;
+            btnAgentUpdate.Text = "⇧";
             btnRefresh.Text = "↻  Обновить";
         }
         else
         {
-            toolsPanelRef.ColumnStyles[1].Width = 280;
-            toolsPanelRef.ColumnStyles[2].Width = 150;
+            toolsPanelRef.ColumnStyles[1].Width = 230;
+            toolsPanelRef.ColumnStyles[2].Width = 155;
+            toolsPanelRef.ColumnStyles[3].Width = 135;
+            btnAgentUpdate.Text = "⇧  Обновить агенты";
             btnRefresh.Text = "↻  Обновить";
         }
     }
