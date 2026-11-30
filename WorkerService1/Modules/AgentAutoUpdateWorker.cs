@@ -75,6 +75,16 @@ public sealed class AgentAutoUpdateWorker(
                 return;
             }
 
+            var machineName = Environment.MachineName;
+            if (manifest.TargetComputers.Length == 0 ||
+                !manifest.TargetComputers.Contains(machineName, StringComparer.OrdinalIgnoreCase))
+            {
+                logger.LogInformation(
+                    "Автообновление: компьютер {MachineName} отсутствует в списке разрешённых компьютеров",
+                    machineName);
+                return;
+            }
+
             if (!Version.TryParse(manifest.Version, out var targetVersion))
             {
                 logger.LogWarning("Автообновление: в latest.json указана некорректная версия");
@@ -133,6 +143,7 @@ public sealed class AgentAutoUpdateWorker(
     private sealed class AgentUpdateManifest
     {
         public bool Enabled { get; set; }
+        public string[] TargetComputers { get; set; } = [];
         public string Version { get; set; } = "";
         public string DownloadUrl { get; set; } = "";
         public string Sha256 { get; set; } = "";
