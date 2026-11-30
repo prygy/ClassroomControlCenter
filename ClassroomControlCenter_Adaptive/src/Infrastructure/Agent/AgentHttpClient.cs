@@ -155,4 +155,48 @@ public static class AgentHttpClient
         catch (Exception ex) { return (false, ex.Message, null); }
     }
 
+
+    /// <summary>Отправляет команду с параметрами (например, для обновления агента).</summary>
+    public static async Task<(bool Ok, string Message)> SendCommandWithParametersAsync(
+        string ipOrHost,
+        string commandName,
+        IReadOnlyDictionary<string, string> parameters,
+        int port = DefaultPort,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ipOrHost))
+            return (false, "Не указан IP/имя компьютера");
+
+        string url = $"http://{ipOrHost.Trim()}:{port}/command";
+        try
+        {
+            var payload = new { name = commandName, parameters };
+            using var content = new StringContent(
+                JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            using var response = await Http.PostAsync(url, content, ct);
+            string body = await response.Content.ReadAsStringAsync(ct);
+            if (string.IsNullOrWhiteSpace(body))
+                return (false, $"Пустой ответ агента (HTTP {(int)response.StatusCode})");
+
+            var result = JsonSerializer.Deserialize<AgentResponse>(body, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+            return (response.IsSuccessStatusCode && result?.Success == true,
+                result?.Message ?? $"HTTP {(int)response.StatusCode}");
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return (false, "Таймаут ожидания ответа агента");
+        }
+        catch (HttpRequestException ex)
+        {
+            return (false, $"Нет связи с агентом: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+    }
+
 }
