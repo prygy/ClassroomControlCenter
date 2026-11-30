@@ -12,7 +12,7 @@ public sealed class AgentAutoUpdateWorker(
     CommandDispatcher dispatcher) : BackgroundService
 {
     private const string ManifestUrl =
-        "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/main/updates/agent/latest.json";
+        "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/feature/automatic-updates/updates/agent/latest.json";
 
     private static readonly HttpClient Http = new()
     {
@@ -48,6 +48,7 @@ public sealed class AgentAutoUpdateWorker(
     {
         try
         {
+            logger.LogInformation("Автообновление: начата проверка манифеста {ManifestUrl}", ManifestUrl);
             using var response = await Http.GetAsync(
                 ManifestUrl, HttpCompletionOption.ResponseHeadersRead, token);
 
@@ -62,8 +63,17 @@ public sealed class AgentAutoUpdateWorker(
             var manifest = await JsonSerializer.DeserializeAsync<AgentUpdateManifest>(
                 stream, JsonOptions, token);
 
-            if (manifest is null || !manifest.Enabled)
+            if (manifest is null)
+            {
+                logger.LogWarning("Автообновление: манифест пуст или имеет неверный формат");
                 return;
+            }
+
+            if (!manifest.Enabled)
+            {
+                logger.LogInformation("Автообновление: публикация обновлений отключена в манифесте");
+                return;
+            }
 
             if (!Version.TryParse(manifest.Version, out var targetVersion))
             {
@@ -75,7 +85,10 @@ public sealed class AgentAutoUpdateWorker(
                 ?? new Version(0, 0);
 
             if (targetVersion <= currentVersion)
+            {
+                logger.LogInformation("Автообновление: установлена актуальная версия {CurrentVersion}", currentVersion);
                 return;
+            }
 
             if (string.IsNullOrWhiteSpace(manifest.DownloadUrl) ||
                 string.IsNullOrWhiteSpace(manifest.Sha256))
