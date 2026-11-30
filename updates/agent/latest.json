@@ -1,7 +1,8 @@
 {
   "enabled": false,
-  "version": "1.0.1.0",
+  "targetComputers": ["Server"],
+  "version": "1.0.2.0",
   "downloadUrl": "",
   "sha256": "",
-  "releaseNotes": "Базовая версия с поддержкой автоматической проверки обновлений."
+  "releaseNotes": "Тест автоматического обновления только на компьютере Server."
 }
