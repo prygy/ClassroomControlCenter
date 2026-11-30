@@ -3,8 +3,8 @@
   "targetComputers": [
     "Server"
   ],
-  "version": "1.0.3.0",
-  "downloadUrl": "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-agent-v1.0.3.0/ClassroomAgent-Setup.exe",
-  "sha256": "f44e4f3b736528e120e46fcbbba09855dd159dc1b4bafad40b57b4b230f1bedf",
-  "releaseNotes": "Тест автоматического обновления агента до версии 1.0.3.0 на компьютере Server."
+  "version": "1.0.4.0",
+  "downloadUrl": "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-agent-v1.0.4.0/ClassroomAgent-Setup.exe",
+  "sha256": "sha256:5b2966389fda9e0a88f229f973f5f43e0339adb7be9fc2eac0e42fd1d7605294",
+  "releaseNotes": "Тест автоматического обновления агента до версии 1.0.4.0 на компьютере Server."
 }
