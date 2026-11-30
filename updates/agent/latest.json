@@ -1,8 +1,8 @@
 {
-  "enabled": false,
+  "enabled": true,
   "targetComputers": ["Server"],
-  "version": "1.0.2.0",
-  "downloadUrl": "",
-  "sha256": "",
-  "releaseNotes": "Автообновление временно отключено до завершения диагностики тестовой установки."
+  "version": "1.0.3.0",
+  "downloadUrl": "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-agent-v1.0.3.0/ClassroomAgent-Setup.exe",
+  "sha256": "5549e8691f938a5359ced0d59f825cc7e4a76711e0c5d23aac15c8a099d4762f",
+  "releaseNotes": "Тест автоматического обновления агента до версии 1.0.3.0 на компьютере Server."
 }
