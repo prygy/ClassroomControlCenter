@@ -22,6 +22,7 @@ builder.Services.AddSingleton<ICommandHandler, GetStatusCommand>();
 builder.Services.AddSingleton<ICommandHandler, AgentUpdateCommand>();
 builder.Services.AddSingleton<CommandDispatcher>();
 builder.Services.AddHostedService<Worker>();
+builder.Services.AddHostedService<AgentAutoUpdateWorker>();
 builder.Services.AddSingleton<PersonalizationModule>();
 builder.Services.AddSingleton<ICommandHandler>(sp => new PersonalizationCommand(
     "Personalization.Block", true, sp.GetRequiredService<PersonalizationModule>()));
