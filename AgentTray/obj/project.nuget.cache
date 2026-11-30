@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "dgSpecHash": "Tl9S+lTqX+o=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\Tutor\\Desktop\\app\\AgentTray\\ClassroomAgentTray.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\Tutor\\.nuget\\packages\\microsoft.net.illink.tasks\\10.0.12\\microsoft.net.illink.tasks.10.0.12.nupkg.sha512",
+    "C:\\Users\\Tutor\\.nuget\\packages\\microsoft.netcore.app.runtime.win-x64\\10.0.12\\microsoft.netcore.app.runtime.win-x64.10.0.12.nupkg.sha512",
+    "C:\\Users\\Tutor\\.nuget\\packages\\microsoft.windowsdesktop.app.runtime.win-x64\\10.0.12\\microsoft.windowsdesktop.app.runtime.win-x64.10.0.12.nupkg.sha512",
+    "C:\\Users\\Tutor\\.nuget\\packages\\microsoft.aspnetcore.app.runtime.win-x64\\10.0.12\\microsoft.aspnetcore.app.runtime.win-x64.10.0.12.nupkg.sha512"
+  ],
+  "logs": []
+}

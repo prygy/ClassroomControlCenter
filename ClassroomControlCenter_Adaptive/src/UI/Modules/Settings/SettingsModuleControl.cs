@@ -1,0 +1,559 @@
+﻿namespace test1;
+
+public class SettingsModuleControl : UserControl, IAdminModule
+    {
+        public string ModuleTitle => "Настройки сети и кабинетов";
+        public string ModuleSubtitle => "Путь к серверу, список компьютеров и папки расписания по кабинетам";
+
+        private readonly Action _onConfigSaved;
+
+        private Panel cardGeneral;
+        private TextBox txtServerRoot;
+
+        private Panel cardRooms;
+        private ListBox lstClassrooms;
+        private TextBox txtRoomName;
+        private TextBox txtRoomServerFolder;
+        private Button btnAddRoom;
+        private Button btnRemoveRoom;
+
+        private TabControl tabRoomDetails;
+        private TabPage tabComputers;
+        private TabPage tabFolders;
+
+        private DataGridView dgvRoomComputers;
+        private Panel pnlCompBottom;
+        private Button btnResetDefault204;
+        private Button btnAddPc;
+        private Button btnRemovePc;
+
+        private ListBox lstGroups;
+        private Panel pnlFoldBottom;
+        private TextBox txtNewGroup;
+        private Button btnAddGroup;
+        private Button btnRemoveGroup;
+        private Button btnScanServer;
+
+        private Button btnSaveAll;
+        private bool isLoadingRoom = false;
+
+        public SettingsModuleControl(Action onConfigSaved)
+        {
+            _onConfigSaved = onConfigSaved;
+            SetupUI();
+        }
+
+        private void SetupUI()
+        {
+            this.Padding = new Padding(14);
+
+            // --- 1. ВЕРХНЯЯ КАРТОЧКА ОБЩИХ ПАРАМЕТРОВ ---
+            cardGeneral = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 68,
+                Padding = new Padding(10, 8, 10, 8)
+            };
+            cardGeneral.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                ThemeManager.DrawRoundedBox(e.Graphics, new Rectangle(0, 0, cardGeneral.Width - 1, cardGeneral.Height - 1), 10, ThemeManager.BgCard, ThemeManager.BorderSubtle);
+            };
+
+            var topGrid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.Transparent
+            };
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 78F));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22F));
+
+            topGrid.Controls.Add(CreateFieldCell("Путь сервера:", out txtServerRoot), 0, 0);
+
+            var pnlSaveWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 12, 0, 2) };
+            btnSaveAll = new VisibleTextButton { Text = "Сохранить", TextAlign = ContentAlignment.MiddleCenter, AutoSize = false, AutoEllipsis = false, UseMnemonic = false, FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false, BackColor = ThemeManager.AccentBlue, ForeColor = Color.White, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Cursor = Cursors.Hand, FlatAppearance = { BorderSize = 0, MouseOverBackColor = ThemeManager.AccentBlue, MouseDownBackColor = ThemeManager.AccentBlue } };
+            btnSaveAll.Dock = DockStyle.Fill;
+            btnSaveAll.Click += (s, e) =>
+            {
+                CommitCurrentComputersGrid();
+
+                ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                ConfigService.Save();
+                _onConfigSaved?.Invoke();
+                MessageBox.Show("Настройки и списки ПК сохранены!", "Сохранено", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            pnlSaveWrap.Controls.Add(btnSaveAll);
+            topGrid.Controls.Add(pnlSaveWrap, 1, 0);
+
+            cardGeneral.Controls.Add(topGrid);
+
+            var spacer = new Panel { Dock = DockStyle.Top, Height = 10 };
+
+            // --- 2. НИЖНЯЯ КАРТОЧКА КАБИНЕТОВ ---
+            cardRooms = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(10)
+            };
+            cardRooms.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                ThemeManager.DrawRoundedBox(e.Graphics, new Rectangle(0, 0, cardRooms.Width - 1, cardRooms.Height - 1), 10, ThemeManager.BgCard, ThemeManager.BorderSubtle);
+            };
+
+            // Левая колонка выбора кабинета
+            var pnlLeftRoom = new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = 175,
+                Padding = new Padding(0, 0, 10, 0)
+            };
+
+            Label lblCab = new Label
+            {
+                Text = "КАБИНЕТЫ",
+                Dock = DockStyle.Top,
+                Height = 20,
+                Font = new Font("Segoe UI", 8F, FontStyle.Bold)
+            };
+
+            lstClassrooms = new ListBox
+            {
+                Dock = DockStyle.Top,
+                Height = 115
+            };
+            lstClassrooms.SelectedIndexChanged += LstClassrooms_SelectedIndexChanged;
+
+            var pnlRoomBtns = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 34,
+                Padding = new Padding(0, 4, 0, 2)
+            };
+
+            btnAddRoom = ThemeManager.CreateActionButton("+ Кабинет", new Point(0, 4), new Size(80, 26));
+            btnAddRoom.Click += (s, e) =>
+            {
+                var newRoom = new ClassroomConfig
+                {
+                    Name = $"Кабинет {ConfigService.Current.Classrooms.Count + 1}",
+                    ServerFolderName = "Группы_резидентов_new",
+                    ServerGroups = new List<string>(),
+                    Computers = new List<ComputerEntry>()
+                };
+                ConfigService.Current.Classrooms.Add(newRoom);
+                lstClassrooms.Items.Add(newRoom);
+                lstClassrooms.SelectedItem = newRoom;
+            };
+
+            btnRemoveRoom = ThemeManager.CreateActionButton("Удалить", new Point(85, 4), new Size(80, 26));
+            btnRemoveRoom.Click += (s, e) =>
+            {
+                if (lstClassrooms.SelectedItem is ClassroomConfig c && ConfigService.Current.Classrooms.Count > 1)
+                {
+                    if (MessageBox.Show($"Удалить «{c.Name}»?", "Подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                    {
+                        ConfigService.Current.Classrooms.Remove(c);
+                        lstClassrooms.Items.Remove(c);
+                        lstClassrooms.SelectedIndex = 0;
+                    }
+                }
+            };
+            pnlRoomBtns.Controls.Add(btnAddRoom);
+            pnlRoomBtns.Controls.Add(btnRemoveRoom);
+
+            var pnlRoomName = CreateFieldCell("Название кабинета:", out txtRoomName);
+            pnlRoomName.Dock = DockStyle.Top;
+            pnlRoomName.Height = 48;
+            txtRoomName.TextChanged += (s, e) =>
+            {
+                if (isLoadingRoom) return;
+                if (lstClassrooms.SelectedItem is ClassroomConfig c)
+                {
+                    c.Name = txtRoomName.Text;
+                    int idx = lstClassrooms.SelectedIndex;
+                    lstClassrooms.Items[idx] = c;
+                }
+            };
+
+            var pnlRoomFolder = CreateFieldCell("Папка на сервере:", out txtRoomServerFolder);
+            pnlRoomFolder.Dock = DockStyle.Top;
+            pnlRoomFolder.Height = 48;
+            txtRoomServerFolder.TextChanged += (s, e) =>
+            {
+                if (isLoadingRoom) return;
+                if (lstClassrooms.SelectedItem is ClassroomConfig c)
+                    c.ServerFolderName = txtRoomServerFolder.Text.Trim();
+            };
+
+            pnlLeftRoom.Controls.Add(pnlRoomFolder);
+            pnlLeftRoom.Controls.Add(pnlRoomName);
+            pnlLeftRoom.Controls.Add(pnlRoomBtns);
+            pnlLeftRoom.Controls.Add(lstClassrooms);
+            pnlLeftRoom.Controls.Add(lblCab);
+
+            // Правая часть с вкладками
+            tabRoomDetails = new TabControl
+            {
+                Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
+            };
+
+            tabComputers = new TabPage("🖥️ Компьютеры (15 ПК)") { Padding = new Padding(6) };
+            SetupComputersTab(tabComputers);
+            tabRoomDetails.TabPages.Add(tabComputers);
+
+            tabFolders = new TabPage("📁 Папки групп") { Padding = new Padding(6) };
+            SetupFoldersTab(tabFolders);
+            tabRoomDetails.TabPages.Add(tabFolders);
+
+            cardRooms.Controls.Add(tabRoomDetails);
+            cardRooms.Controls.Add(pnlLeftRoom);
+
+            this.Controls.Add(cardRooms);
+            this.Controls.Add(spacer);
+            this.Controls.Add(cardGeneral);
+        }
+
+        private Panel CreateFieldCell(string labelText, out TextBox box)
+        {
+            var p = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 0, 6, 0) };
+            var lbl = new Label
+            {
+                Text = labelText,
+                Dock = DockStyle.Top,
+                Height = 18,
+                Font = new Font("Segoe UI", 7.8F, FontStyle.Bold)
+            };
+            box = new TextBox { Dock = DockStyle.Top };
+            p.Controls.Add(box);
+            p.Controls.Add(lbl);
+            return p;
+        }
+
+        private void SetupComputersTab(TabPage page)
+        {
+            pnlCompBottom = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 36,
+                Padding = new Padding(0, 6, 0, 0)
+            };
+
+            btnAddPc = ThemeManager.CreateActionButton("+ ПК", new Point(0, 6), new Size(70, 28));
+            btnAddPc.Click += (s, e) =>
+            {
+                if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
+                CommitCurrentComputersGrid();
+                int nextNum = c.Computers.Count + 1;
+                string numStr = nextNum.ToString("D2");
+                c.Computers.Add(new ComputerEntry
+                {
+                    DisplayName = $"Student{numStr}",
+                    HostName = $"Student{numStr}",
+                    IpAddress = $"192.168.1.{20 + nextNum}"
+                });
+                RefreshComputersGrid(c);
+            };
+            pnlCompBottom.Controls.Add(btnAddPc);
+
+            btnRemovePc = ThemeManager.CreateActionButton("Удалить", new Point(76, 6), new Size(80, 28));
+            btnRemovePc.Click += (s, e) =>
+            {
+                if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
+                if (dgvRoomComputers.CurrentRow == null) return;
+                CommitCurrentComputersGrid();
+                int idx = dgvRoomComputers.CurrentRow.Index;
+                if (idx >= 0 && idx < c.Computers.Count)
+                {
+                    c.Computers.RemoveAt(idx);
+                    RefreshComputersGrid(c);
+                }
+            };
+            pnlCompBottom.Controls.Add(btnRemovePc);
+
+            btnResetDefault204 = ThemeManager.CreateActionButton("↺ Стандартные для кабинета", Point.Empty, new Size(195, 28));
+            btnResetDefault204.Dock = DockStyle.Right;
+            btnResetDefault204.Click += (s, e) =>
+            {
+                if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
+                string code = c.Name.Contains("204") ? "204" : (c.Name.Contains("219") ? "219" : "519");
+                c.Computers = ConfigService.GenerateDefaultComputers(code, 15);
+                RefreshComputersGrid(c);
+            };
+            pnlCompBottom.Controls.Add(btnResetDefault204);
+
+            dgvRoomComputers = new DataGridView
+            {
+                Dock = DockStyle.Fill,
+                AllowUserToAddRows = false,
+                AllowUserToDeleteRows = false,
+                RowHeadersVisible = false,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                EnableHeadersVisualStyles = false,
+                ColumnHeadersHeight = 28,
+                RowTemplate = { Height = 23 },
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Regular)
+            };
+
+            var colNum = new DataGridViewTextBoxColumn
+            {
+                Name = "colNum",
+                HeaderText = "№",
+                ReadOnly = true,
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
+                Width = 34
+            };
+            var colDisp = new DataGridViewTextBoxColumn { Name = "colDisplay", HeaderText = "Имя в списке", FillWeight = 34 };
+            var colHost = new DataGridViewTextBoxColumn { Name = "colHost", HeaderText = "HostName", FillWeight = 32 };
+            var colIp = new DataGridViewTextBoxColumn { Name = "colIp", HeaderText = "IP-адрес", FillWeight = 34 };
+
+            dgvRoomComputers.Columns.AddRange(colNum, colDisp, colHost, colIp);
+            dgvRoomComputers.CellEndEdit += (s, e) => CommitCurrentComputersGrid();
+
+            page.Controls.Add(dgvRoomComputers);
+            page.Controls.Add(pnlCompBottom);
+        }
+
+        private void SetupFoldersTab(TabPage page)
+        {
+            pnlFoldBottom = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 36,
+                Padding = new Padding(0, 6, 0, 0)
+            };
+
+            txtNewGroup = new TextBox { Location = new Point(0, 7), Size = new Size(150, 26) };
+            pnlFoldBottom.Controls.Add(txtNewGroup);
+
+            btnAddGroup = ThemeManager.CreateActionButton("+ Добавить", new Point(156, 6), new Size(90, 28));
+            btnAddGroup.Click += (s, e) =>
+            {
+                if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
+                string raw = txtNewGroup.Text.Trim();
+                if (string.IsNullOrWhiteSpace(raw)) return;
+                if (raw.Length >= 2) raw = raw.Substring(0, 2).ToUpper() + raw.Substring(2);
+                if (!c.ServerGroups.Contains(raw, StringComparer.OrdinalIgnoreCase))
+                {
+                    c.ServerGroups.Add(raw);
+                    RefreshGroupsList(c);
+                    txtNewGroup.Clear();
+                }
+            };
+            pnlFoldBottom.Controls.Add(btnAddGroup);
+
+            btnRemoveGroup = ThemeManager.CreateActionButton("Удалить", new Point(252, 6), new Size(80, 28));
+            btnRemoveGroup.Click += (s, e) =>
+            {
+                if (lstClassrooms.SelectedItem is ClassroomConfig c && lstGroups.SelectedItem is string grp)
+                {
+                    c.ServerGroups.Remove(grp);
+                    RefreshGroupsList(c);
+                }
+            };
+            pnlFoldBottom.Controls.Add(btnRemoveGroup);
+
+            btnScanServer = ThemeManager.CreateActionButton("🔄 С сервера", Point.Empty, new Size(120, 28));
+            btnScanServer.Dock = DockStyle.Right;
+            btnScanServer.Click += BtnScanServer_Click;
+            pnlFoldBottom.Controls.Add(btnScanServer);
+
+            lstGroups = new ListBox
+            {
+                Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI", 9F, FontStyle.Regular)
+            };
+
+            page.Controls.Add(lstGroups);
+            page.Controls.Add(pnlFoldBottom);
+        }
+
+        public void PersistSettingsOnExit()
+        {
+            try
+            {
+                CommitCurrentComputersGrid();
+                if (txtServerRoot != null && !string.IsNullOrWhiteSpace(txtServerRoot.Text))
+                    ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                if (lstClassrooms != null && lstClassrooms.SelectedIndex >= 0)
+                    ConfigService.Current.SelectedClassroomIndex = lstClassrooms.SelectedIndex;
+                ConfigService.Save();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Не удалось сохранить настройки при выходе: {ex.Message}",
+                    "Ошибка сохранения", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        public void ApplyTheme()
+        {
+            this.BackColor = ThemeManager.BgMain;
+            cardGeneral.BackColor = ThemeManager.BgMain;
+            cardGeneral.Invalidate();
+            cardRooms.BackColor = ThemeManager.BgMain;
+            cardRooms.Invalidate();
+
+            tabComputers.BackColor = ThemeManager.BgCard;
+            tabFolders.BackColor = ThemeManager.BgCard;
+            pnlCompBottom.BackColor = ThemeManager.BgCard;
+            pnlFoldBottom.BackColor = ThemeManager.BgCard;
+
+            ApplyThemeToContainer(cardGeneral);
+            ApplyThemeToContainer(cardRooms);
+
+            ThemeManager.StyleDataGridView(dgvRoomComputers);
+            dgvRoomComputers.BackgroundColor = ThemeManager.BgInput;
+            dgvRoomComputers.DefaultCellStyle.BackColor = ThemeManager.BgInput;
+            dgvRoomComputers.DefaultCellStyle.SelectionForeColor = ThemeManager.AccentBlue;
+
+            ThemeManager.StyleButton(btnSaveAll, ThemeManager.AccentBlue, Color.White);
+            btnSaveAll.Text = "Сохранить";
+            btnSaveAll.UseVisualStyleBackColor = false;
+            btnSaveAll.BackColor = ThemeManager.AccentBlue;
+            btnSaveAll.ForeColor = Color.White;
+            btnSaveAll.FlatStyle = FlatStyle.Flat;
+            btnSaveAll.FlatAppearance.BorderSize = 0;
+            btnSaveAll.TextAlign = ContentAlignment.MiddleCenter;
+            btnSaveAll.AutoEllipsis = false;
+            btnSaveAll.UseMnemonic = false;
+            btnSaveAll.Invalidate();
+            ThemeManager.StyleButton(btnAddRoom, ThemeManager.AccentGreen, Color.White);
+            ThemeManager.StyleButton(btnRemoveRoom, ThemeManager.AccentRed, Color.White);
+
+            ThemeManager.StyleButton(btnAddPc, ThemeManager.AccentGreen, Color.White);
+            ThemeManager.StyleButton(btnRemovePc, ThemeManager.AccentRed, Color.White);
+            ThemeManager.StyleButton(btnResetDefault204, ThemeManager.SelectBg, ThemeManager.AccentBlue);
+
+            ThemeManager.StyleButton(btnAddGroup, ThemeManager.AccentGreen, Color.White);
+            ThemeManager.StyleButton(btnRemoveGroup, ThemeManager.AccentRed, Color.White);
+            ThemeManager.StyleButton(btnScanServer, ThemeManager.SelectBg, ThemeManager.AccentBlue);
+        }
+
+        private void ApplyThemeToContainer(Control parent)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                if (c is Label l) l.ForeColor = ThemeManager.TextSecondary;
+                else if (c is TextBox t) { t.BackColor = ThemeManager.BgInput; t.ForeColor = ThemeManager.TextPrimary; }
+                else if (c is ListBox lb) { lb.BackColor = ThemeManager.BgInput; lb.ForeColor = ThemeManager.TextPrimary; }
+                else if (c is TabControl tc)
+                {
+                    tc.BackColor = ThemeManager.BgCard;
+                    foreach (TabPage page in tc.TabPages)
+                    {
+                        page.BackColor = ThemeManager.BgCard;
+                        ApplyThemeToContainer(page);
+                    }
+                }
+                else if (c.HasChildren) ApplyThemeToContainer(c);
+            }
+        }
+
+        public Task OnClassroomChangedAsync()
+        {
+            txtServerRoot.Text = ConfigService.Current.ServerRootPath;
+
+            lstClassrooms.Items.Clear();
+            foreach (var c in ConfigService.Current.Classrooms)
+                lstClassrooms.Items.Add(c);
+
+            if (lstClassrooms.Items.Count > 0)
+                lstClassrooms.SelectedIndex = Math.Max(0, Math.Min(ConfigService.Current.SelectedClassroomIndex, lstClassrooms.Items.Count - 1));
+
+            return Task.CompletedTask;
+        }
+
+        private void LstClassrooms_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (!isLoadingRoom && lstClassrooms.SelectedIndex >= 0)
+                ConfigService.Current.SelectedClassroomIndex = lstClassrooms.SelectedIndex;
+
+            if (lstClassrooms.SelectedItem is ClassroomConfig c)
+            {
+                isLoadingRoom = true;
+                txtRoomName.Text = c.Name;
+                txtRoomServerFolder.Text = c.ServerFolderName;
+                RefreshComputersGrid(c);
+                RefreshGroupsList(c);
+                isLoadingRoom = false;
+            }
+        }
+
+        private void RefreshComputersGrid(ClassroomConfig c)
+        {
+            dgvRoomComputers.Rows.Clear();
+            for (int i = 0; i < c.Computers.Count; i++)
+            {
+                var pc = c.Computers[i];
+                dgvRoomComputers.Rows.Add(i + 1, pc.DisplayName, pc.HostName, pc.IpAddress);
+            }
+        }
+
+        private void CommitCurrentComputersGrid()
+        {
+            if (isLoadingRoom) return;
+            if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
+
+            dgvRoomComputers.EndEdit();
+            var updated = new List<ComputerEntry>();
+            foreach (DataGridViewRow row in dgvRoomComputers.Rows)
+            {
+                if (row.IsNewRow) continue;
+                string display = row.Cells["colDisplay"].Value?.ToString()?.Trim() ?? "";
+                string host = row.Cells["colHost"].Value?.ToString()?.Trim() ?? "";
+                string ip = row.Cells["colIp"].Value?.ToString()?.Trim() ?? "";
+
+                if (string.IsNullOrWhiteSpace(display) && string.IsNullOrWhiteSpace(host) && string.IsNullOrWhiteSpace(ip))
+                    continue;
+
+                updated.Add(new ComputerEntry
+                {
+                    DisplayName = string.IsNullOrWhiteSpace(display) ? host : display,
+                    HostName = host,
+                    IpAddress = ip
+                });
+            }
+            c.Computers = updated;
+        }
+
+        private void RefreshGroupsList(ClassroomConfig c)
+        {
+            lstGroups.Items.Clear();
+            foreach (var g in c.ServerGroups)
+                lstGroups.Items.Add(g);
+        }
+
+        private void BtnScanServer_Click(object sender, EventArgs e)
+        {
+            if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
+            string basePath = Path.Combine(txtServerRoot.Text.Trim().TrimEnd('\\'), c.ServerFolderName.Trim('\\'));
+            if (!Directory.Exists(basePath))
+            {
+                MessageBox.Show($"Путь не найден:\n{basePath}", "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string[] dayFolders = { "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье" };
+            List<string> found = new List<string>();
+            foreach (var dayName in dayFolders)
+            {
+                string dayPath = Path.Combine(basePath, dayName);
+                if (Directory.Exists(dayPath))
+                {
+                    foreach (var dir in Directory.GetDirectories(dayPath))
+                        found.Add(Path.GetFileName(dir));
+                }
+            }
+
+            if (found.Count > 0 && MessageBox.Show($"Найдено папок: {found.Count}. Заменить список?", "Синхронизация", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                c.ServerGroups = found;
+                RefreshGroupsList(c);
+            }
+        }
+    }

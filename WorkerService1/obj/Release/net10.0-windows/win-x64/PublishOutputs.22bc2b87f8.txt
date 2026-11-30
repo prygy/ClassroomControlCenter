@@ -1,0 +1,4 @@
+C:\Users\Zuev\Desktop\app\ClassroomAgentInstaller\publish\appsettings.Development.json
+C:\Users\Zuev\Desktop\app\ClassroomAgentInstaller\publish\appsettings.json
+C:\Users\Zuev\Desktop\app\ClassroomAgentInstaller\publish\ClassroomAgent.pdb
+C:\Users\Zuev\Desktop\app\ClassroomAgentInstaller\publish\ClassroomAgent.exe

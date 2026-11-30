@@ -1,0 +1,36 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup />
+  <ItemGroup>
+    <Compile Update="src\UI\Forms\Form1.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="src\UI\Modules\AppLocker\SecurityLockModuleControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="src\UI\Modules\BulkActionModuleControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="src\UI\Modules\Dashboard\DashboardModuleControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="src\UI\Modules\Maintenance\DownloadScriptModuleControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="src\UI\Modules\Maintenance\MaintenanceModuleControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="src\UI\Modules\Personalization\PersonalizationModuleControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="src\UI\Modules\ServerFolders\ServerFoldersModuleControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="src\UI\Modules\Settings\SettingsModuleControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="src\UI\Modules\Settings\VisibleTextButton.cs">
+      <SubType>Component</SubType>
+    </Compile>
+  </ItemGroup>
+</Project>

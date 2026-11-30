@@ -1,0 +1,5 @@
+C:\Users\Zuev\source\repos\WorkerService1\obj\Debug\net10.0\WorkerService1.csproj.AssemblyReference.cache
+C:\Users\Zuev\source\repos\WorkerService1\obj\Debug\net10.0\WorkerService1.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Zuev\source\repos\WorkerService1\obj\Debug\net10.0\WorkerService1.AssemblyInfoInputs.cache
+C:\Users\Zuev\source\repos\WorkerService1\obj\Debug\net10.0\WorkerService1.AssemblyInfo.cs
+C:\Users\Zuev\source\repos\WorkerService1\obj\Debug\net10.0\WorkerService1.csproj.CoreCompileInputs.cache

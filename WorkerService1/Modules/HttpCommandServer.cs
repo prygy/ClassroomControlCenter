@@ -1,0 +1,203 @@
+﻿
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using ClassroomAgent.Commands;
+
+namespace ClassroomAgent.Modules;
+
+public sealed class HttpCommandServer : BackgroundService
+{
+    private readonly ILogger<HttpCommandServer> _logger;
+    private readonly CommandDispatcher _dispatcher;
+    private readonly int _port;
+    private HttpListener? _listener;
+
+    public HttpCommandServer(
+        ILogger<HttpCommandServer> logger,
+        CommandDispatcher dispatcher,
+        IConfiguration config)
+    {
+        _logger = logger;
+        _dispatcher = dispatcher;
+        _port = config.GetValue("HttpCommandPort", 5051);
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            _logger.LogInformation("HTTP: начинаем запуск сервера");
+
+            _listener = new HttpListener();
+
+            string prefix = $"http://+:{_port}/";
+            _logger.LogInformation("HTTP: добавляем адрес {Prefix}", prefix);
+
+            _listener.Prefixes.Add(prefix);
+
+            _logger.LogInformation("HTTP: вызываем Start()");
+            _listener.Start();
+
+            _logger.LogInformation(
+                "HTTP: сервер успешно запущен. Порт {Port}", _port);
+
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                var context = await _listener
+                    .GetContextAsync()
+                    .WaitAsync(stoppingToken);
+
+                _ = Task.Run(() => HandleRequestAsync(context));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogInformation("HTTP: получена команда остановки");
+        }
+        catch (HttpListenerException ex)
+        {
+            _logger.LogError(ex,
+                "HTTP: ошибка HttpListener. Код Windows: {ErrorCode}. " +
+                "Описание: {Message}",
+                ex.NativeErrorCode, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "HTTP: критическая ошибка запуска или работы сервера");
+        }
+        finally
+        {
+            try
+            {
+                _listener?.Stop();
+                _listener?.Close();
+            }
+            catch { }
+
+            _logger.LogInformation("HTTP: сервер остановлен");
+        }
+    }
+
+    private async Task HandleRequestAsync(HttpListenerContext context)
+    {
+        var request = context.Request;
+        var response = context.Response;
+
+        try
+        {
+            response.Headers.Add("Access-Control-Allow-Origin", "*");
+            response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+            response.Headers.Add("Access-Control-Allow-Headers", "Content-Type");
+
+            if (request.HttpMethod == "OPTIONS")
+            {
+                response.StatusCode = 204;
+                response.Close();
+                return;
+            }
+
+            string path = request.Url?.AbsolutePath.TrimEnd('/') ?? "";
+            CommandResult result;
+
+            if (path.Equals("/command", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/run", StringComparison.OrdinalIgnoreCase))
+            {
+                result = await ExecuteCommandAsync(request);
+            }
+            else if (path.Equals("/status", StringComparison.OrdinalIgnoreCase) ||
+                     path.Equals("/", StringComparison.OrdinalIgnoreCase))
+            {
+                result = await _dispatcher.DispatchAsync(
+                    "Agent.GetStatus",
+                    new Dictionary<string, string>(),
+                    CancellationToken.None);
+            }
+            else
+            {
+                result = new CommandResult(false, "Неизвестный путь");
+                response.StatusCode = 404;
+            }
+
+            var json = JsonSerializer.Serialize(result, new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                WriteIndented = true
+            });
+
+            var buffer = Encoding.UTF8.GetBytes(json);
+
+            response.ContentType = "application/json; charset=utf-8";
+            response.ContentLength64 = buffer.Length;
+
+            if (response.StatusCode != 404)
+                response.StatusCode = result.Success ? 200 : 400;
+
+            await response.OutputStream.WriteAsync(buffer);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "HTTP: ошибка обработки {Path}",
+                request.Url?.AbsolutePath);
+        }
+        finally
+        {
+            try { response.Close(); } catch { }
+        }
+    }
+
+    private async Task<CommandResult> ExecuteCommandAsync(
+        HttpListenerRequest request)
+    {
+        string? commandName =
+            request.QueryString["name"] ??
+            request.QueryString["command"];
+
+        var parameters =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        if (request.HasEntityBody)
+        {
+            using var reader = new StreamReader(
+                request.InputStream, request.ContentEncoding);
+
+            var body = await reader.ReadToEndAsync();
+
+            if (!string.IsNullOrWhiteSpace(body))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    var root = doc.RootElement;
+
+                    if (root.TryGetProperty("name", out var nameProp) ||
+                        root.TryGetProperty("Name", out nameProp) ||
+                        root.TryGetProperty("command", out nameProp))
+                    {
+                        commandName = nameProp.GetString();
+                    }
+
+                    if (root.TryGetProperty("parameters", out var paramsProp) ||
+                        root.TryGetProperty("Parameters", out paramsProp))
+                    {
+                        foreach (var p in paramsProp.EnumerateObject())
+                            parameters[p.Name] = p.Value.ToString();
+                    }
+                }
+                catch (JsonException ex)
+                {
+                    _logger.LogWarning(ex, "HTTP: некорректный JSON");
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(commandName))
+            return new CommandResult(false, "Не указано имя команды");
+
+        _logger.LogInformation("HTTP: выполняется команда {Command}", commandName);
+
+        return await _dispatcher.DispatchAsync(
+            commandName, parameters, CancellationToken.None);
+    }
+}

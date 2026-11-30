@@ -1,0 +1,15 @@
+global using Microsoft.Win32;
+global using System;
+global using System.Collections.Generic;
+global using System.Diagnostics;
+global using System.Drawing;
+global using System.Drawing.Drawing2D;
+global using System.IO;
+global using System.Linq;
+global using System.Net.NetworkInformation;
+global using System.Security.AccessControl;
+global using System.Security.Principal;
+global using System.Text;
+global using System.Text.Json;
+global using System.Threading.Tasks;
+global using System.Windows.Forms;

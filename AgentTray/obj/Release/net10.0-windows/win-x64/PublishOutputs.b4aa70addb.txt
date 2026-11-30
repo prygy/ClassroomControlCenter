@@ -1,0 +1,2 @@
+C:\Users\Tutor\Desktop\app\ClassroomAgentInstaller\TrayPublish\ClassroomAgentTray.pdb
+C:\Users\Tutor\Desktop\app\ClassroomAgentInstaller\TrayPublish\ClassroomAgentTray.exe
