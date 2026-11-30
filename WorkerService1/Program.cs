@@ -19,6 +19,7 @@ builder.Logging.AddProvider(new FileLoggerProvider(Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
     "ClassroomAgent", "Logs")));
 builder.Services.AddSingleton<ICommandHandler, GetStatusCommand>();
+builder.Services.AddSingleton<ICommandHandler, AgentUpdateCommand>();
 builder.Services.AddSingleton<CommandDispatcher>();
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddSingleton<PersonalizationModule>();
