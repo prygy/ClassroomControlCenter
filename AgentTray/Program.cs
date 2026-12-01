@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Diagnostics;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -27,16 +28,56 @@ internal sealed class TrayApplicationContext : ApplicationContext
     public TrayApplicationContext()
     {
         _currentIcon = CreateStatusIcon(Color.Gray);
+        var menu = new ContextMenuStrip();
+        var restartItem = new ToolStripMenuItem("Перезапустить службу");
+        restartItem.Click += (_, _) => RestartService();
+        menu.Items.Add(restartItem);
+
         _icon = new NotifyIcon
         {
             Visible = true,
             Text = "ClassroomAgent: проверка...",
-            Icon = _currentIcon
+            Icon = _currentIcon,
+            ContextMenuStrip = menu
         };
         _timer = new System.Windows.Forms.Timer { Interval = 5000 };
         _timer.Tick += async (_, _) => await CheckAgentAsync();
         _timer.Start();
         _ = CheckAgentAsync();
+    }
+
+    private void RestartService()
+    {
+        try
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoProfile -WindowStyle Hidden -Command \"Restart-Service -Name 'ClassroomAgent' -Force -ErrorAction Stop\"",
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+
+            Process.Start(startInfo);
+            _icon.ShowBalloonTip(
+                3000,
+                "ClassroomAgent",
+                "Запрошен перезапуск службы. Подтвердите запрос UAC, если он появится.",
+                ToolTipIcon.Info);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            _icon.ShowBalloonTip(3000, "ClassroomAgent", "Перезапуск отменён пользователем.", ToolTipIcon.Warning);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Не удалось запустить перезапуск службы ClassroomAgent.\n\n{ex.Message}",
+                "ClassroomAgent",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
     }
 
     private async Task CheckAgentAsync()
