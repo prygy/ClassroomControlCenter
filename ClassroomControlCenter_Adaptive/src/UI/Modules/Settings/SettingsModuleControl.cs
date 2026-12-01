@@ -69,6 +69,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
             };
             topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 78F));
             topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22F));
+            topGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             topGrid.Controls.Add(CreateFieldCell("Путь сервера:", out txtServerRoot), 0, 0);
 
