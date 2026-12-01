@@ -44,6 +44,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (_checking) return;
         _checking = true;
         bool running = false;
+        string version = "неизвестна";
         try
         {
             using var response = await _http.GetAsync("http://127.0.0.1:5051/status");
@@ -51,13 +52,24 @@ internal sealed class TrayApplicationContext : ApplicationContext
             {
                 await using var stream = await response.Content.ReadAsStreamAsync();
                 using var json = await JsonDocument.ParseAsync(stream);
-                if (json.RootElement.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.True)
+                var root = json.RootElement;
+
+                if (root.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.True)
                 {
                     running = true;
+
+                    if (root.TryGetProperty("data", out var data) &&
+                        data.TryGetProperty("version", out var versionElement) &&
+                        versionElement.ValueKind == JsonValueKind.String)
+                    {
+                        var reportedVersion = versionElement.GetString();
+                        if (!string.IsNullOrWhiteSpace(reportedVersion))
+                            version = reportedVersion;
+                    }
                 }
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
         }
         finally { _checking = false; }
@@ -67,7 +79,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _currentIcon = newIcon;
         _icon.Icon = newIcon;
         oldIcon?.Dispose();
-        _icon.Text = running ? "ClassroomAgent — служба работает" : "ClassroomAgent — служба не отвечает";
+
+        var tooltip = running
+            ? $"ClassroomAgent {version} — работает"
+            : $"ClassroomAgent — не отвечает; версия: {version}";
+        _icon.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
 
 
     }
