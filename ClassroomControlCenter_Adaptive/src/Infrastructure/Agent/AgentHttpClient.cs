@@ -65,6 +65,49 @@ public static class AgentHttpClient
         }
     }
 
+    /// <summary>Получает версию агента из /status.</summary>
+    public static async Task<(bool Ok, string Version, string Message)> GetVersionAsync(
+        string ipOrHost, int port = DefaultPort, int timeoutMs = 1800, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ipOrHost))
+            return (false, "", "Не указан IP/имя компьютера");
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(timeoutMs);
+        try
+        {
+            using var response = await Http.GetAsync($"http://{ipOrHost.Trim()}:{port}/status", timeout.Token);
+            if (!response.IsSuccessStatusCode)
+                return (false, "", $"HTTP {(int)response.StatusCode}");
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("success", out var success) || !success.GetBoolean())
+                return (false, "", "Агент вернул ошибку");
+            if (root.TryGetProperty("data", out var data) &&
+                data.ValueKind == JsonValueKind.Object &&
+                data.TryGetProperty("version", out var version))
+                return (true, version.ToString(), "");
+            return (false, "", "Версия не передана агентом");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        { return (false, "", "Таймаут проверки агента"); }
+        catch (Exception ex) { return (false, "", ex.Message); }
+    }
+
+    /// <summary>Читает актуальную версию из опубликованного манифеста.</summary>
+    public static async Task<string?> GetLatestVersionAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await Http.GetAsync(
+                "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/feature/automatic-updates/updates/agent/latest.json", ct);
+            if (!response.IsSuccessStatusCode) return null;
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            return doc.RootElement.TryGetProperty("version", out var version) ? version.GetString() : null;
+        }
+        catch { return null; }
+    }
+
     /// <summary>
     /// Отправляет команду агенту на указанный IP.
     /// </summary>
