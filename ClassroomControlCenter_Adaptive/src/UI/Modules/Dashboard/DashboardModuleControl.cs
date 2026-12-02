@@ -440,7 +440,7 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colIp", HeaderText = "IP-АДРЕС", FillWeight = 20, MinimumWidth = 115 });
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colStatus", HeaderText = "СЕТЬ", FillWeight = 15, MinimumWidth = 100 });
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colPing", HeaderText = "ОТКЛИК", FillWeight = 10, MinimumWidth = 75 });
-        grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colAgent", HeaderText = "АГЕНТ", FillWeight = 26, MinimumWidth = 150 });
+        grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colAgent", HeaderText = "АГЕНТ / ВЕРСИЯ", FillWeight = 26, MinimumWidth = 150 });
     }
 
     private void PaintCard(Control card, Graphics graphics) =>
@@ -547,13 +547,16 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
 
         try
         {
+            string? latestAgentVersion = await AgentHttpClient.GetLatestVersionAsync();
             var tasks = classroom.Computers.Select(async (pc, index) =>
             {
                 string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
                 var pingResult = await PingHostAsync(pc.HostName, pc.IpAddress);
-                var agentResult = await AgentHttpClient.CheckStatusAsync(target, AgentHttpClient.DefaultPort, 1800);
+                var agentResult = await AgentHttpClient.GetVersionAsync(target, AgentHttpClient.DefaultPort, 1800);
                 bool isOnline = pingResult.online || agentResult.Ok;
-                return (index, isOnline, pingResult.ms, agentResult.Ok, agentResult.Message);
+                bool updateAvailable = agentResult.Ok && Version.TryParse(agentResult.Version, out var installedVersion)
+                    && Version.TryParse(latestAgentVersion, out var latestVersion) && installedVersion < latestVersion;
+                return (index, isOnline, pingResult.ms, agentResult.Ok, agentResult.Version, agentResult.Message, updateAvailable);
             }).ToList();
 
             var results = await Task.WhenAll(tasks);
@@ -571,10 +574,13 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
                 row.Cells["colStatus"].Style.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
                 row.Cells["colPing"].Value = result.ms > 0 ? $"{result.ms} мс" : "—";
 
-                row.Cells["colAgent"].Value = result.Ok ? "Доступен · 5051" :
-                    (result.isOnline ? "Нет ответа агента" : "Компьютер недоступен");
+                row.Cells["colAgent"].Value = result.Ok
+                    ? (result.updateAvailable
+                        ? $"Обновить: {result.Version} → {latestAgentVersion}"
+                        : $"Версия {result.Version} · актуально")
+                    : (result.isOnline ? "Нет ответа агента" : "Компьютер недоступен");
                 row.Cells["colAgent"].Style.ForeColor = result.Ok
-                    ? ThemeManager.AccentGreen
+                    ? (result.updateAvailable ? ThemeManager.AccentAmber : ThemeManager.AccentGreen)
                     : (result.isOnline ? ThemeManager.AccentAmber : ThemeManager.TextSecondary);
             }
 
