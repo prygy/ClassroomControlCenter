@@ -548,6 +548,6 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         }
 
         public override string ToString() =>
-            $"{Computer.DisplayName}     {Computer.IpAddress}     │     AppLocker / политика: {_status}";
+            $"{Computer.DisplayName}     {Computer.IpAddress}     │     Блокировка: {_status}";
     }
 }
