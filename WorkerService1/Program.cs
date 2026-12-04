@@ -21,9 +21,11 @@ builder.Logging.AddProvider(new FileLoggerProvider(Path.Combine(
 builder.Services.AddSingleton<ICommandHandler, GetStatusCommand>();
 builder.Services.AddSingleton<ICommandHandler, AgentUpdateCommand>();
 builder.Services.AddSingleton<ICommandHandler, CloseWindowsCommand>();
+builder.Services.AddSingleton<AgentAutoUpdateWorker>();
+builder.Services.AddSingleton<ICommandHandler, CheckAgentUpdateCommand>();
 builder.Services.AddSingleton<CommandDispatcher>();
 builder.Services.AddHostedService<Worker>();
-builder.Services.AddHostedService<AgentAutoUpdateWorker>();
+ builder.Services.AddHostedService(sp => sp.GetRequiredService<AgentAutoUpdateWorker>());
 builder.Services.AddSingleton<PersonalizationModule>();
 builder.Services.AddSingleton<ICommandHandler>(sp => new PersonalizationCommand(
     "Personalization.Block", true, sp.GetRequiredService<PersonalizationModule>()));
