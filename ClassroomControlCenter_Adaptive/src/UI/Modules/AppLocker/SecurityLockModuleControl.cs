@@ -2,6 +2,7 @@ namespace test1;
 
 public sealed class SecurityLockModuleControl : BulkActionModuleControl
 {
+    protected override string StatusPropertyName => "AppLockerBlocked";
     public SecurityLockModuleControl(string title, string subtitle, string policyShortName)
         : base(
             title,
