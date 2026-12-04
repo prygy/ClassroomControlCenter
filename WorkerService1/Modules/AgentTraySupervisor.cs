@@ -10,7 +10,6 @@ namespace ClassroomAgent.Modules;
 public sealed class AgentTraySupervisor(ILogger<AgentTraySupervisor> logger) : BackgroundService
 {
     private const uint CreateUnicodeEnvironment = 0x00000400;
-    private const uint WtsActive = 0;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
