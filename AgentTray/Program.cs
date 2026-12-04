@@ -119,14 +119,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 return true;
 
             discovered++;
-            // WM_CLOSE штатно возвращает 0 из оконной процедуры.
-            // Поэтому успешность SendMessageTimeout определяем по Win32 last-error,
-            // а не по LRESULT самого сообщения.
-            Marshal.SetLastPInvokeError(0);
+            // Эмулируем команду закрытия из системного меню/кнопки X.
+            // SC_CLOSE (WM_SYSCOMMAND) часто обрабатывается приложениями,
+            // которые игнорируют прямой WM_CLOSE.
             IntPtr apiResult = SendMessageTimeout(
-                window, 0x0010, IntPtr.Zero, IntPtr.Zero, 0x0002, 1500, out _); // WM_CLOSE
-            int error = Marshal.GetLastPInvokeError();
-            if (apiResult != IntPtr.Zero || error == 0)
+                window, 0x0112, new IntPtr(0xF060), IntPtr.Zero, 0x0002, 3000, out _); // WM_SYSCOMMAND / SC_CLOSE
+
+            // Успех SendMessageTimeout определяется его BOOL-результатом,
+            // а не LRESULT оконной процедуры.
+            if (apiResult != IntPtr.Zero)
                 sent++;
 
             return true;
