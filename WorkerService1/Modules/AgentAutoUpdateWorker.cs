@@ -4,8 +4,7 @@ using ClassroomAgent.Commands;
 namespace ClassroomAgent.Modules;
 
 /// <summary>
-/// Самостоятельно проверяет опубликованный манифест обновлений агента.
-/// Не зависит от запущенного Classroom Control Center на компьютере преподавателя.
+/// Периодически проверяет манифест и предоставляет команду немедленной проверки.
 /// </summary>
 public sealed class AgentAutoUpdateWorker(
     ILogger<AgentAutoUpdateWorker> logger,
@@ -14,94 +13,46 @@ public sealed class AgentAutoUpdateWorker(
     private const string ManifestUrl =
         "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/feature/automatic-updates/updates/agent/latest.json";
 
-    private static readonly HttpClient Http = new()
-    {
-        Timeout = TimeSpan.FromSeconds(30)
-    };
-
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
     private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
+        { PropertyNameCaseInsensitive = true };
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Разносим запросы компьютеров кабинета по времени после перезагрузки.
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(Random.Shared.Next(20, 181)), stoppingToken);
-
             using var timer = new PeriodicTimer(TimeSpan.FromHours(6));
-            do
-            {
-                await CheckForUpdateAsync(stoppingToken);
-            }
+            do { await CheckForUpdateNowAsync(stoppingToken); }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            // Нормальная остановка службы, в том числе во время установки обновления.
-        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
-    private async Task CheckForUpdateAsync(CancellationToken token)
+    public async Task<CommandResult> CheckForUpdateNowAsync(CancellationToken token)
     {
         try
         {
-            logger.LogInformation("Автообновление: начата проверка манифеста {ManifestUrl}", ManifestUrl);
-            using var response = await Http.GetAsync(
-                ManifestUrl, HttpCompletionOption.ResponseHeadersRead, token);
-
+            logger.LogInformation("Автообновление: проверка манифеста {ManifestUrl}", ManifestUrl);
+            using var response = await Http.GetAsync(ManifestUrl, HttpCompletionOption.ResponseHeadersRead, token);
             if (!response.IsSuccessStatusCode)
-            {
-                logger.LogWarning("Автообновление: манифест недоступен, HTTP {StatusCode}",
-                    (int)response.StatusCode);
-                return;
-            }
+                return new(false, $"Манифест обновлений недоступен: HTTP {(int)response.StatusCode}");
 
             await using var stream = await response.Content.ReadAsStreamAsync(token);
-            var manifest = await JsonSerializer.DeserializeAsync<AgentUpdateManifest>(
-                stream, JsonOptions, token);
+            var manifest = await JsonSerializer.DeserializeAsync<AgentUpdateManifest>(stream, JsonOptions, token);
+            if (manifest is null) return new(false, "Манифест пуст или имеет неверный формат");
+            if (!manifest.Enabled) return new(true, "Публикация обновлений отключена");
 
-            if (manifest is null)
-            {
-                logger.LogWarning("Автообновление: манифест пуст или имеет неверный формат");
-                return;
-            }
-
-            if (!manifest.Enabled)
-            {
-                logger.LogInformation("Автообновление: публикация обновлений отключена в манифесте");
-                return;
-            }
-
-            // Обновления распространяются на все компьютеры с ClassroomAgent.
             if (!Version.TryParse(manifest.Version, out var targetVersion))
-            {
-                logger.LogWarning("Автообновление: в latest.json указана некорректная версия");
-                return;
-            }
+                return new(false, "В манифесте указана некорректная версия");
 
-            var currentVersion = typeof(AgentAutoUpdateWorker).Assembly.GetName().Version
-                ?? new Version(0, 0);
-
+            var currentVersion = typeof(AgentAutoUpdateWorker).Assembly.GetName().Version ?? new Version(0, 0);
             if (targetVersion <= currentVersion)
-            {
-                logger.LogInformation("Автообновление: установлена актуальная версия {CurrentVersion}", currentVersion);
-                return;
-            }
+                return new(true, $"Установлена актуальная версия {currentVersion}");
 
             if (string.IsNullOrWhiteSpace(manifest.DownloadUrl) ||
                 string.IsNullOrWhiteSpace(manifest.Sha256))
-            {
-                logger.LogWarning("Автообновление: манифест версии {Version} не содержит URL или SHA-256",
-                    targetVersion);
-                return;
-            }
-
-            logger.LogInformation(
-                "Найдена новая версия ClassroomAgent: {CurrentVersion} -> {TargetVersion}",
-                currentVersion, targetVersion);
+                return new(false, $"Манифест версии {targetVersion} не содержит URL или SHA-256");
 
             var parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -109,25 +60,17 @@ public sealed class AgentAutoUpdateWorker(
                 ["downloadUrl"] = manifest.DownloadUrl,
                 ["sha256"] = manifest.Sha256
             };
-
             var result = await dispatcher.DispatchAsync("Agent.Update", parameters, token);
             if (result.Success)
-            {
-                logger.LogInformation("Автообновление: {Message}", result.Message);
-            }
-            else
-            {
-                logger.LogWarning("Автообновление не запущено: {Message}", result.Message);
-            }
+                return new(true, $"Найдена версия {targetVersion}. {result.Message}");
+
+            return new(false, $"Найдена версия {targetVersion}, но запуск обновления не удался: {result.Message}");
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            throw;
-        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            // Сбой проверки обновления не должен останавливать остальные функции агента.
-            logger.LogError(ex, "Ошибка автоматической проверки обновлений ClassroomAgent");
+            logger.LogError(ex, "Ошибка проверки обновлений ClassroomAgent");
+            return new(false, "Не удалось проверить обновления. Подробности в журнале агента.");
         }
     }
 
