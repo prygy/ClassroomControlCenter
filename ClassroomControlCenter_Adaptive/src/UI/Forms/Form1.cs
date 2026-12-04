@@ -198,6 +198,7 @@ public partial class Form1 : Form
         AddNavButton("applocker", "▣", "Блокировка программ");
         AddNavButton("server_folders", "▤", "Папки на сервере");
         AddNavButton("scheduler", "◷", "Планировщик");
+        AddNavButton("experimental", "⚗", "Экспериментальные функции");
 
         var separator = new Panel
         {
@@ -541,6 +542,7 @@ public partial class Form1 : Form
             "приложений (AppLocker)");
         modules["server_folders"] = new ServerFoldersModuleControl();
         modules["scheduler"] = new DownloadScriptModuleControl();
+        modules["experimental"] = new ExperimentalModuleControl();
         modules["settings"] = new SettingsModuleControl(PopulateClassrooms);
 
         foreach (var control in modules.Values)
