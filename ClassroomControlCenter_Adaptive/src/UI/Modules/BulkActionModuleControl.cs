@@ -309,66 +309,72 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         _statusCheckRunning = true;
         lblModuleStatus.Text = "Статус: проверка компьютеров…";
 
-        // Работаем со снимком списка: кабинет может смениться, пока идут сетевые запросы.
+        // Снимок защищает от смены кабинета во время сетевых запросов.
         var computersToCheck = _allComputers.ToList();
         int classroomVersion = _classroomVersion;
 
         try
         {
-            int blocked = 0, unblocked = 0, unavailable = 0, noData = 0;
+            // Ограничиваем параллелизм: не создаём 15–45 одновременных подключений.
+            using var semaphore = new SemaphoreSlim(4, 4);
 
-            // Запросы выполняются по одному. Ошибка одного ПК не прерывает проверку остальных.
-            foreach (var pc in computersToCheck)
+            var checks = computersToCheck.Select(async pc =>
             {
-                if (!Visible || IsDisposed || classroomVersion != _classroomVersion) break;
-
-                string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
-                bool? state = null;
-                bool requestOk = false;
-
+                await semaphore.WaitAsync();
                 try
                 {
-                    var result = await AgentHttpClient.SendCommandDetailedAsync(target, "Agent.GetStatus");
-                    requestOk = result.Ok;
-
-                    // JSON property names may be camelCase; compare without case sensitivity.
-                    if (requestOk && result.Data is JsonElement data && data.ValueKind == JsonValueKind.Object)
+                    string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
+                    try
                     {
-                        foreach (var property in data.EnumerateObject())
-                        {
-                            if (!string.Equals(property.Name, StatusPropertyName, StringComparison.OrdinalIgnoreCase))
-                                continue;
+                        var result = await AgentHttpClient.SendCommandDetailedAsync(
+                            target, "Agent.GetStatus", timeoutMs: 3000);
 
-                            if (property.Value.ValueKind == JsonValueKind.True) state = true;
-                            else if (property.Value.ValueKind == JsonValueKind.False) state = false;
-                            break;
+                        bool? state = null;
+                        if (result.Ok && result.Data is JsonElement data && data.ValueKind == JsonValueKind.Object)
+                        {
+                            foreach (var property in data.EnumerateObject())
+                            {
+                                if (!string.Equals(property.Name, StatusPropertyName, StringComparison.OrdinalIgnoreCase))
+                                    continue;
+
+                                if (property.Value.ValueKind == JsonValueKind.True) state = true;
+                                else if (property.Value.ValueKind == JsonValueKind.False) state = false;
+                                break;
+                            }
                         }
+
+                        return (Computer: pc, RequestOk: result.Ok, State: state);
+                    }
+                    catch
+                    {
+                        return (Computer: pc, RequestOk: false, State: (bool?)null);
                     }
                 }
-                catch
-                {
-                    // Тайм-аут, отказ соединения и прочие ошибки фиксируем для этого ПК.
-                    requestOk = false;
-                }
+                finally { semaphore.Release(); }
+            }).ToArray();
 
-                if (classroomVersion != _classroomVersion) break;
-
-                string statusText = !requestOk ? "НЕДОСТУПЕН" :
-                    state == true ? "ЗАБЛОКИРОВАН" :
-                    state == false ? "РАЗБЛОКИРОВАН" : "НЕТ ДАННЫХ";
-                _computerStatuses[GetComputerKey(pc)] = statusText;
-
-                if (!IsDisposed && Visible)
-                    RefreshComputerList();
-
-                if (state == true) blocked++;
-                else if (state == false) unblocked++;
-                else if (!requestOk) unavailable++;
-                else noData++;
-            }
+            var results = await Task.WhenAll(checks);
 
             if (!IsDisposed && Visible && classroomVersion == _classroomVersion)
+            {
+                int blocked = 0, unblocked = 0, unavailable = 0, noData = 0;
+                foreach (var item in results)
+                {
+                    string statusText = !item.RequestOk ? "НЕДОСТУПЕН" :
+                        item.State == true ? "ЗАБЛОКИРОВАН" :
+                        item.State == false ? "РАЗБЛОКИРОВАН" : "НЕТ ДАННЫХ";
+
+                    _computerStatuses[GetComputerKey(item.Computer)] = statusText;
+
+                    if (item.State == true) blocked++;
+                    else if (item.State == false) unblocked++;
+                    else if (!item.RequestOk) unavailable++;
+                    else noData++;
+                }
+
+                RefreshComputerList();
                 lblModuleStatus.Text = $"Состояние ПК: заблокировано {blocked} · разблокировано {unblocked} · недоступно {unavailable} · нет данных {noData}";
+            }
         }
         catch (Exception ex)
         {
