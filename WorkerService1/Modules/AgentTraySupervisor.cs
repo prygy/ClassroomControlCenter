@@ -64,7 +64,7 @@ public sealed class AgentTraySupervisor(ILogger<AgentTraySupervisor> logger) : B
                 lpDesktop = @"winsta0\default"
             };
 
-            string commandLine = $"\\"{trayPath}\\"";
+            string commandLine = "\"" + trayPath + "\"";
             if (!CreateProcessAsUser(
                 userToken, trayPath, commandLine, IntPtr.Zero, IntPtr.Zero, false,
                 CreateUnicodeEnvironment, environment, Path.GetDirectoryName(trayPath),
