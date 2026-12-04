@@ -169,17 +169,20 @@ public static class AgentHttpClient
 
     /// <summary>Отправляет команду агенту и возвращает также структурированные данные.</summary>
     public static async Task<(bool Ok, string Message, JsonElement? Data)> SendCommandDetailedAsync(
-        string ipOrHost, string commandName, int port = DefaultPort, CancellationToken ct = default)
+        string ipOrHost, string commandName, int port = DefaultPort, CancellationToken ct = default,
+        int timeoutMs = 3000)
     {
         if (string.IsNullOrWhiteSpace(ipOrHost))
             return (false, "Не указан IP/имя компьютера", null);
         string url = $"http://{ipOrHost.Trim()}:{port}/command";
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(timeoutMs);
         try
         {
             var payload = new { name = commandName };
             using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-            using var response = await Http.PostAsync(url, content, ct);
-            string body = await response.Content.ReadAsStringAsync(ct);
+            using var response = await Http.PostAsync(url, content, timeout.Token);
+            string body = await response.Content.ReadAsStringAsync(timeout.Token);
             if (string.IsNullOrWhiteSpace(body))
                 return (false, $"Пустой ответ агента (HTTP {(int)response.StatusCode})", null);
             using var document = JsonDocument.Parse(body);
@@ -190,9 +193,9 @@ public static class AgentHttpClient
             if (!response.IsSuccessStatusCode && success) success = false;
             return (success, message, data);
         }
-        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return (false, "Таймаут ожидания ответа агента", null);
+            return (false, $"Таймаут ожидания ответа агента ({timeoutMs} мс)", null);
         }
         catch (HttpRequestException ex) { return (false, $"Нет связи с агентом: {ex.Message}", null); }
         catch (Exception ex) { return (false, ex.Message, null); }
