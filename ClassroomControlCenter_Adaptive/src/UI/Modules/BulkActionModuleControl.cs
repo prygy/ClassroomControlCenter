@@ -26,10 +26,13 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     private ProgressBar progressBar = null!;
     private RichTextBox txtLog = null!;
     private Panel panelActionButtons = null!;
+    private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 15000 };
+    private bool _statusCheckRunning;
 
     protected string PrimaryActionText { get; }
     protected string SecondaryActionText { get; }
     protected IReadOnlyList<ComputerEntry> AllComputers => _allComputers;
+    protected virtual string StatusPropertyName => string.Empty;
 
     public string ModuleTitle { get; }
     public string ModuleSubtitle { get; }
@@ -47,6 +50,9 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         PrimaryActionText = primaryActionText;
         SecondaryActionText = secondaryActionText;
         BuildInterface(actionTitle, actionHint);
+        _statusTimer.Tick += async (_, _) => await RefreshModuleStatusAsync();
+        VisibleChanged += async (_, _) => { if (Visible) { await RefreshModuleStatusAsync(); _statusTimer.Start(); } else _statusTimer.Stop(); };
+        Disposed += (_, _) => _statusTimer.Stop();
     }
 
     protected void SetActionHandler(Func<List<ComputerEntry>, bool, Task<(int Success, int Failed)>> handler)
@@ -276,6 +282,30 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         btnSecondary.SetBounds(half + gap, 0, Math.Max(80, panelActionButtons.ClientSize.Width - half - gap), panelActionButtons.ClientSize.Height);
     }
 
+    private async Task RefreshModuleStatusAsync()
+    {
+        if (_statusCheckRunning || !Visible || IsDisposed || string.IsNullOrEmpty(StatusPropertyName) || _allComputers.Count == 0) return;
+        _statusCheckRunning = true;
+        try
+        {
+            int blocked = 0, unblocked = 0, unknown = 0;
+            foreach (var pc in _allComputers)
+            {
+                if (!Visible || IsDisposed) break;
+                string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
+                var result = await AgentHttpClient.SendCommandDetailedAsync(target, "Agent.GetStatus");
+                bool? state = null;
+                if (result.Ok && result.Data is JsonElement data && data.TryGetProperty(StatusPropertyName, out var value))
+                {
+                    if (value.ValueKind == JsonValueKind.True) state = true;
+                    else if (value.ValueKind == JsonValueKind.False) state = false;
+                }
+                if (state == true) blocked++; else if (state == false) unblocked++; else unknown++;
+            }
+            if (!IsDisposed) lblProgress.Text = $"Статус: заблокировано {blocked}, разблокировано {unblocked}, неизвестно {unknown}";
+        }
+        finally { _statusCheckRunning = false; }
+    }
     private void SetAllChecked(bool state)
     {
         foreach (var pc in _allComputers)
