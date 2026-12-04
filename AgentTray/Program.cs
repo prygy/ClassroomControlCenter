@@ -98,12 +98,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
             // Закрываем только самостоятельные видимые окна приложений,
             // которые обычно представлены кнопками на панели задач.
-            if (GetWindow(window, 4) != IntPtr.Zero) // GW_OWNER
-                return true;
-
+            IntPtr owner = GetWindow(window, 4); // GW_OWNER
             long styles = GetWindowLongPtr(window, -20).ToInt64(); // GWL_EXSTYLE
             const long WsExToolWindow = 0x00000080;
+            const long WsExAppWindow = 0x00040000;
             if ((styles & WsExToolWindow) != 0)
+                return true;
+
+            // Окна с владельцем пропускаем, кроме явно помеченных как APPWINDOW:
+            // такие окна Windows также выводит отдельной кнопкой на панели задач.
+            if (owner != IntPtr.Zero && (styles & WsExAppWindow) == 0)
                 return true;
 
             var title = new System.Text.StringBuilder(512);
