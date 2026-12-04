@@ -68,8 +68,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 string? request = await reader.ReadLineAsync(token);
                 if (request == "CLOSE_WINDOWS")
                 {
-                    int count = CloseTaskbarWindows();
-                    await writer.WriteLineAsync($"OK|{count}");
+                    int packed = CloseTaskbarWindows();
+                    int discovered = (packed >> 16) & 0xFFFF;
+                    int sent = packed & 0xFFFF;
+                    await writer.WriteLineAsync($"OK|{discovered}|{sent}");
                 }
                 else
                 {
@@ -90,7 +92,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private static int CloseTaskbarWindows()
     {
-        int requested = 0;
+        int discovered = 0;
+        int sent = 0;
         EnumWindows((window, _) =>
         {
             if (!IsWindowVisible(window))
@@ -115,15 +118,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 string.IsNullOrWhiteSpace(title.ToString()))
                 return true;
 
-            IntPtr result = SendMessageTimeout(
+            discovered++;
+            IntPtr apiResult = SendMessageTimeout(
                 window, 0x0010, IntPtr.Zero, IntPtr.Zero, 0x0002, 1500, out _); // WM_CLOSE
-            if (result != IntPtr.Zero)
-                requested++;
+            if (apiResult != IntPtr.Zero)
+                sent++;
 
             return true;
         }, IntPtr.Zero);
 
-        return requested;
+        return (discovered << 16) | (sent & 0xFFFF);
     }
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
