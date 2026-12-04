@@ -20,6 +20,7 @@ builder.Logging.AddProvider(new FileLoggerProvider(Path.Combine(
     "ClassroomAgent", "Logs")));
 builder.Services.AddSingleton<ICommandHandler, GetStatusCommand>();
 builder.Services.AddSingleton<ICommandHandler, AgentUpdateCommand>();
+builder.Services.AddSingleton<ICommandHandler, CloseWindowsCommand>();
 builder.Services.AddSingleton<CommandDispatcher>();
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<AgentAutoUpdateWorker>();
