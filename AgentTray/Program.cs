@@ -119,9 +119,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 return true;
 
             discovered++;
+            // WM_CLOSE штатно возвращает 0 из оконной процедуры.
+            // Поэтому успешность SendMessageTimeout определяем по Win32 last-error,
+            // а не по LRESULT самого сообщения.
+            Marshal.SetLastPInvokeError(0);
             IntPtr apiResult = SendMessageTimeout(
                 window, 0x0010, IntPtr.Zero, IntPtr.Zero, 0x0002, 1500, out _); // WM_CLOSE
-            if (apiResult != IntPtr.Zero)
+            int error = Marshal.GetLastPInvokeError();
+            if (apiResult != IntPtr.Zero || error == 0)
                 sent++;
 
             return true;
