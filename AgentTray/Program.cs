@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.ComponentModel;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.IO.Pipes;
 using System.Text.Json;
 using System.Windows.Forms;
 
@@ -25,6 +26,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
     private bool _checking;
     private Icon? _currentIcon;
+    private readonly CancellationTokenSource _pipeCts = new();
+    private readonly Task _pipeTask;
 
     public TrayApplicationContext()
     {
@@ -45,7 +48,107 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _timer.Tick += async (_, _) => await CheckAgentAsync();
         _timer.Start();
         _ = CheckAgentAsync();
+        _pipeTask = Task.Run(() => RunPipeServerAsync(_pipeCts.Token));
     }
+
+    private static async Task RunPipeServerAsync(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                await using var pipe = new NamedPipeServerStream(
+                    "ClassroomAgentTray", PipeDirection.InOut, 1,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+
+                await pipe.WaitForConnectionAsync(token);
+                using var reader = new StreamReader(pipe, leaveOpen: true);
+                using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
+
+                string? request = await reader.ReadLineAsync(token);
+                if (request == "CLOSE_WINDOWS")
+                {
+                    int count = CloseTaskbarWindows();
+                    await writer.WriteLineAsync($"OK|{count}");
+                }
+                else
+                {
+                    await writer.WriteLineAsync("ERR|Неизвестная команда");
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                break;
+            }
+            catch
+            {
+                if (!token.IsCancellationRequested)
+                    await Task.Delay(500, token).ContinueWith(_ => { }, TaskScheduler.Default);
+            }
+        }
+    }
+
+    private static int CloseTaskbarWindows()
+    {
+        int requested = 0;
+        EnumWindows((window, _) =>
+        {
+            if (!IsWindowVisible(window))
+                return true;
+
+            // Закрываем только самостоятельные видимые окна приложений,
+            // которые обычно представлены кнопками на панели задач.
+            if (GetWindow(window, 4) != IntPtr.Zero) // GW_OWNER
+                return true;
+
+            long styles = GetWindowLongPtr(window, -20).ToInt64(); // GWL_EXSTYLE
+            const long WsExToolWindow = 0x00000080;
+            if ((styles & WsExToolWindow) != 0)
+                return true;
+
+            var title = new System.Text.StringBuilder(512);
+            if (GetWindowText(window, title, title.Capacity) <= 0 ||
+                string.IsNullOrWhiteSpace(title.ToString()))
+                return true;
+
+            IntPtr result = SendMessageTimeout(
+                window, 0x0010, IntPtr.Zero, IntPtr.Zero, 0x0002, 1500, out _); // WM_CLOSE
+            if (result != IntPtr.Zero)
+                requested++;
+
+            return true;
+        }, IntPtr.Zero);
+
+        return requested;
+    }
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hWnd, uint command);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int maxCount);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int index);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
+    private static extern int GetWindowLong32(IntPtr hWnd, int index);
+
+    private static IntPtr GetWindowLongPtr(IntPtr hWnd, int index) =>
+        IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, index) : new IntPtr(GetWindowLong32(hWnd, index));
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(
+        IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam,
+        uint flags, uint timeout, out IntPtr result);
 
     private void RestartService()
     {
@@ -152,6 +255,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        _pipeCts.Cancel();
+        _pipeCts.Dispose();
         _timer.Stop();
         _timer.Dispose();
         _icon.Visible = false;
