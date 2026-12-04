@@ -29,6 +29,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
     protected string PrimaryActionText { get; }
     protected string SecondaryActionText { get; }
+    protected IReadOnlyList<ComputerEntry> AllComputers => _allComputers;
 
     public string ModuleTitle { get; }
     public string ModuleSubtitle { get; }
