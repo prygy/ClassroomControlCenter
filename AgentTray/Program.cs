@@ -83,7 +83,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             catch
             {
                 if (!token.IsCancellationRequested)
-                    await Task.Delay(500, token).ContinueWith(_ => { }, TaskScheduler.Default);
+                    await Task.Delay(500, token);
             }
         }
     }
