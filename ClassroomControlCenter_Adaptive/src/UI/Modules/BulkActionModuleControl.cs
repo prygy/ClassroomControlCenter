@@ -297,9 +297,16 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         btnSecondary.SetBounds(half + gap, 0, Math.Max(80, panelActionButtons.ClientSize.Width - half - gap), panelActionButtons.ClientSize.Height);
     }
 
+    private bool CanUpdateStatusUi =>
+        !IsDisposed && !Disposing && IsHandleCreated &&
+        lstComputers != null && !lstComputers.IsDisposed &&
+        txtSearch != null && !txtSearch.IsDisposed &&
+        lblModuleStatus != null && !lblModuleStatus.IsDisposed;
+
     private async Task RefreshModuleStatusAsync()
     {
-        if (_statusCheckRunning || !Visible || IsDisposed || string.IsNullOrEmpty(StatusPropertyName)) return;
+        if (_statusCheckRunning || !CanUpdateStatusUi || !Visible ||
+            string.IsNullOrEmpty(StatusPropertyName)) return;
         if (_allComputers.Count == 0)
         {
             lblModuleStatus.Text = "Статус: в кабинете нет компьютеров";
@@ -355,7 +362,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
             var results = await Task.WhenAll(checks);
 
-            if (!IsDisposed && Visible && classroomVersion == _classroomVersion)
+            if (CanUpdateStatusUi && Visible && classroomVersion == _classroomVersion)
             {
                 int blocked = 0, unblocked = 0, unavailable = 0, noData = 0;
                 foreach (var item in results)
@@ -378,7 +385,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         }
         catch (Exception ex)
         {
-            if (!IsDisposed) lblModuleStatus.Text = $"Статус: ошибка проверки — {ex.Message}";
+            if (CanUpdateStatusUi) lblModuleStatus.Text = $"Статус: ошибка проверки — {ex.Message}";
         }
         finally { _statusCheckRunning = false; }
     }
@@ -395,8 +402,10 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
     private void RefreshComputerList()
     {
-        if (lstComputers == null) return;
-        string filter = txtSearch?.Text.Trim() ?? string.Empty;
+        // Асинхронная проверка может завершиться уже после закрытия вкладки/формы.
+        // Не обращаемся к WinForms-контролам, которые начали освобождаться.
+        if (!CanUpdateStatusUi) return;
+        string filter = txtSearch.Text.Trim();
         lstComputers.BeginUpdate();
         lstComputers.Items.Clear();
         foreach (var pc in _allComputers)
@@ -414,7 +423,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
     private void UpdateSelectedCounter()
     {
-        if (lblComputerCount != null)
+        if (!IsDisposed && !Disposing && lblComputerCount != null && !lblComputerCount.IsDisposed)
             lblComputerCount.Text = $"Выбрано: {_selectedKeys.Count} из {_allComputers.Count}";
     }
 
