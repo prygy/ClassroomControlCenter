@@ -39,11 +39,13 @@ public sealed class CloseWindowsCommand(ILogger<CloseWindowsCommand> logger) : I
                     ? response[4..] : "Некорректный ответ AgentTray");
 
             string[] parts = response.Split('|');
-            int count = parts.Length > 1 && int.TryParse(parts[1], out int parsed) ? parsed : 0;
-            logger.LogInformation("AgentTray обработал запрос закрытия окон. Окон: {Count}", count);
+            int discovered = parts.Length > 1 && int.TryParse(parts[1], out int d) ? d : 0;
+            int sent = parts.Length > 2 && int.TryParse(parts[2], out int s) ? s : 0;
+            logger.LogInformation("AgentTray: обнаружено окон {Discovered}, запросов WM_CLOSE отправлено {Sent}",
+                discovered, sent);
 
             return new(true,
-                $"Запрос WM_CLOSE отправлен для {count} окон. Приложения могут отменить закрытие.");
+                $"Найдено окон: {discovered}; запрос WM_CLOSE отправлен: {sent}. Приложения могут отменить закрытие.");
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
