@@ -11,6 +11,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 {
     private readonly List<ComputerEntry> _allComputers = new();
     private readonly HashSet<string> _selectedKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _computerStatuses = new(StringComparer.OrdinalIgnoreCase);
     private Func<List<ComputerEntry>, bool, Task<(int Success, int Failed)>>? _actionHandler;
 
     private Panel cardComputers = null!;
@@ -330,13 +331,20 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                     }
                 }
 
+                string statusText = state == true ? "ЗАБЛОКИРОВАН" :
+                    state == false ? "РАЗБЛОКИРОВАН" : "НЕТ ДАННЫХ";
+                _computerStatuses[GetComputerKey(pc)] = statusText;
+
                 if (state == true) blocked++;
                 else if (state == false) unblocked++;
                 else unknown++;
             }
 
             if (!IsDisposed && Visible)
-                lblModuleStatus.Text = $"Статус: заблокировано {blocked} · разблокировано {unblocked} · неизвестно {unknown}";
+            {
+                lblModuleStatus.Text = $"Состояние ПК: заблокировано {blocked} · разблокировано {unblocked} · нет данных {unknown}";
+                RefreshComputerList();
+            }
         }
         catch (Exception ex)
         {
@@ -366,7 +374,9 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             string searchable = $"{pc.DisplayName} {pc.HostName} {pc.IpAddress}";
             if (!string.IsNullOrWhiteSpace(filter) && searchable.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
                 continue;
-            lstComputers.Items.Add(new ComputerItem(pc), _selectedKeys.Contains(GetComputerKey(pc)));
+            string key = GetComputerKey(pc);
+            string status = _computerStatuses.TryGetValue(key, out var currentStatus) ? currentStatus : "ПРОВЕРКА…";
+            lstComputers.Items.Add(new ComputerItem(pc, status), _selectedKeys.Contains(key));
         }
         lstComputers.EndUpdate();
         UpdateSelectedCounter();
@@ -385,6 +395,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     {
         _allComputers.Clear();
         _selectedKeys.Clear();
+        _computerStatuses.Clear();
         var classroom = ConfigService.GetSelectedClassroom();
         if (classroom != null)
         {
@@ -528,7 +539,15 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     private sealed class ComputerItem
     {
         public ComputerEntry Computer { get; }
-        public ComputerItem(ComputerEntry computer) => Computer = computer;
-        public override string ToString() => $"{Computer.DisplayName}     {Computer.IpAddress}";
+        private readonly string _status;
+
+        public ComputerItem(ComputerEntry computer, string status)
+        {
+            Computer = computer;
+            _status = status;
+        }
+
+        public override string ToString() =>
+            $"{Computer.DisplayName}     {Computer.IpAddress}     │     AppLocker / политика: {_status}";
     }
 }
