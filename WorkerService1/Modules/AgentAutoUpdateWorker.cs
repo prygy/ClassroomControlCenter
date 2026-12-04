@@ -8,7 +8,7 @@ namespace ClassroomAgent.Modules;
 /// </summary>
 public sealed class AgentAutoUpdateWorker(
     ILogger<AgentAutoUpdateWorker> logger,
-    CommandDispatcher dispatcher) : BackgroundService
+    IServiceProvider services) : BackgroundService
 {
     private const string ManifestUrl =
         "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/feature/automatic-updates/updates/agent/latest.json";
@@ -60,6 +60,7 @@ public sealed class AgentAutoUpdateWorker(
                 ["downloadUrl"] = manifest.DownloadUrl,
                 ["sha256"] = manifest.Sha256
             };
+            var dispatcher = services.GetRequiredService<CommandDispatcher>();
             var result = await dispatcher.DispatchAsync("Agent.Update", parameters, token);
             if (result.Success)
                 return new(true, $"Найдена версия {targetVersion}. {result.Message}");
