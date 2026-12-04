@@ -12,6 +12,7 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
     private readonly Label _summary = new();
     private readonly Label _hint = new();
     private bool _busy;
+    private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 15000 };
 
     public string ModuleTitle => "Планировщик заданий";
     public string ModuleSubtitle => "Проверка и настройка автоматической очистки на ученических компьютерах";
@@ -20,6 +21,9 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
     {
         BuildUi();
         ApplyTheme();
+        _statusTimer.Tick += async (_, _) => await CheckAllAsync();
+        VisibleChanged += async (_, _) => { if (Visible) { await CheckAllAsync(); _statusTimer.Start(); } else _statusTimer.Stop(); };
+        Disposed += (_, _) => _statusTimer.Stop();
     }
 
     private void BuildUi()
@@ -56,7 +60,6 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Computer", HeaderText = "Компьютер", FillWeight = 30, ReadOnly = true });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Ip", HeaderText = "IP-адрес", FillWeight = 22, ReadOnly = true });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "DownloadScript", FillWeight = 25, ReadOnly = true });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Details", HeaderText = "Подробности", FillWeight = 45, ReadOnly = true });
 
         var footer = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         _summary.Text = "Компьютеров: 0 | Найдено: 0 | Не настроено: 0 | Недоступно: 0";
@@ -207,7 +210,6 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
             {
                 if (row.Tag is not ComputerEntry pc) continue;
                 row.Cells["Status"].Value = "Выполняется...";
-                row.Cells["Details"].Value = "Ожидание ответа агента";
                 try { await action(pc, row); }
                 catch (Exception ex) { SetRow(row, "Ошибка", ex.Message, false); }
             }
@@ -226,7 +228,6 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
     {
         if (InvokeRequired) { BeginInvoke((Action)(() => SetRow(row, status, details, success))); return; }
         row.Cells["Status"].Value = status;
-        row.Cells["Details"].Value = details.Length > 240 ? details[..240] : details;
         row.DefaultCellStyle.ForeColor = success ? ThemeManager.AccentGreen : (status.StartsWith("Ошибка") ? ThemeManager.AccentRed : ThemeManager.TextPrimary);
     }
 
