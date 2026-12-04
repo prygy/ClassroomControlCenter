@@ -19,6 +19,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     private Label lblActionTitle = null!;
     private Label lblActionHint = null!;
     private Label lblProgress = null!;
+    private Label lblModuleStatus = null!;
     private TextBox txtSearch = null!;
     private CheckedListBox lstComputers = null!;
     private Button btnSelectAll = null!;
@@ -170,7 +171,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         cardActions = CreateCard(new Padding(16));
         cardActions.Margin = new Padding(8, 0, 0, 0);
 
-        var actionHeader = new Panel { Dock = DockStyle.Top, Height = 190, BackColor = Color.Transparent };
+        var actionHeader = new Panel { Dock = DockStyle.Top, Height = 214, BackColor = Color.Transparent };
         lblActionTitle = new Label
         {
             Text = actionTitle,
@@ -216,6 +217,15 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             Style = ProgressBarStyle.Continuous,
         };
+        lblModuleStatus = new Label
+        {
+            Text = "Статус: ожидает проверки",
+            Location = new Point(0, 184),
+            Height = 22,
+            AutoEllipsis = true,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+        };
 
         txtLog = new RichTextBox
         {
@@ -233,6 +243,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         actionHeader.Controls.Add(panelActionButtons);
         actionHeader.Controls.Add(lblProgress);
         actionHeader.Controls.Add(progressBar);
+        actionHeader.Controls.Add(lblModuleStatus);
         cardActions.Controls.Add(txtLog);
         cardActions.Controls.Add(actionHeader);
 
@@ -286,8 +297,15 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
     private async Task RefreshModuleStatusAsync()
     {
-        if (_statusCheckRunning || !Visible || IsDisposed || string.IsNullOrEmpty(StatusPropertyName) || _allComputers.Count == 0) return;
+        if (_statusCheckRunning || !Visible || IsDisposed || string.IsNullOrEmpty(StatusPropertyName)) return;
+        if (_allComputers.Count == 0)
+        {
+            lblModuleStatus.Text = "Статус: в кабинете нет компьютеров";
+            return;
+        }
+
         _statusCheckRunning = true;
+        lblModuleStatus.Text = "Статус: проверка компьютеров…";
         try
         {
             int blocked = 0, unblocked = 0, unknown = 0;
@@ -297,14 +315,32 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                 string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
                 var result = await AgentHttpClient.SendCommandDetailedAsync(target, "Agent.GetStatus");
                 bool? state = null;
-                if (result.Ok && result.Data is JsonElement data && data.TryGetProperty(StatusPropertyName, out var value))
+
+                // JSON property names may be camelCase; compare without case sensitivity.
+                if (result.Ok && result.Data is JsonElement data && data.ValueKind == JsonValueKind.Object)
                 {
-                    if (value.ValueKind == JsonValueKind.True) state = true;
-                    else if (value.ValueKind == JsonValueKind.False) state = false;
+                    foreach (var property in data.EnumerateObject())
+                    {
+                        if (!string.Equals(property.Name, StatusPropertyName, StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        if (property.Value.ValueKind == JsonValueKind.True) state = true;
+                        else if (property.Value.ValueKind == JsonValueKind.False) state = false;
+                        break;
+                    }
                 }
-                if (state == true) blocked++; else if (state == false) unblocked++; else unknown++;
+
+                if (state == true) blocked++;
+                else if (state == false) unblocked++;
+                else unknown++;
             }
-            if (!IsDisposed) lblProgress.Text = $"Статус: заблокировано {blocked}, разблокировано {unblocked}, неизвестно {unknown}";
+
+            if (!IsDisposed && Visible)
+                lblModuleStatus.Text = $"Статус: заблокировано {blocked} · разблокировано {unblocked} · неизвестно {unknown}";
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed) lblModuleStatus.Text = $"Статус: ошибка проверки — {ex.Message}";
         }
         finally { _statusCheckRunning = false; }
     }
@@ -357,6 +393,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                 _selectedKeys.Add(GetComputerKey(pc));
         }
         RefreshComputerList();
+        lblModuleStatus.Text = _allComputers.Count == 0 ? "Статус: в кабинете нет компьютеров" : "Статус: ожидание проверки";
         if (Visible) _ = RefreshModuleStatusAsync();
         return Task.CompletedTask;
     }
@@ -392,6 +429,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         ThemeManager.StyleButton(btnSecondary, ThemeManager.AccentGreen, Color.White);
         lblComputerCount.ForeColor = ThemeManager.AccentBlue;
         lblProgress.ForeColor = ThemeManager.TextPrimary;
+        lblModuleStatus.ForeColor = ThemeManager.AccentBlue;
         btnPrimary.Enabled = _actionHandler != null && btnPrimary.Enabled;
         btnSecondary.Enabled = _actionHandler != null && btnSecondary.Enabled;
         cardComputers.Invalidate();
