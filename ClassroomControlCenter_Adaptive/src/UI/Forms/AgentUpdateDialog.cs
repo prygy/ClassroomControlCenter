@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace test1;
 
 /// <summary>Запрашивает у выбранных агентов немедленную проверку опубликованной версии.</summary>
@@ -76,6 +78,25 @@ public sealed class AgentUpdateDialog : Form
         root.Controls.Add(log, 0, 4);
     }
 
+    private sealed class LatestAgentManifest
+    {
+        public bool Enabled { get; set; }
+        public string Version { get; set; } = "";
+        public string DownloadUrl { get; set; } = "";
+        public string Sha256 { get; set; } = "";
+    }
+
+    private static async Task<LatestAgentManifest?> ReadLatestManifestAsync()
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        using var response = await http.GetAsync(
+            "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/feature/automatic-updates/updates/agent/latest.json");
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync();
+        return await JsonSerializer.DeserializeAsync<LatestAgentManifest>(
+            stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+    }
+
     private async Task CheckUpdatesAsync()
     {
         var selected = computers.CheckedItems.Cast<ComputerEntry>().ToList();
@@ -106,13 +127,39 @@ public sealed class AgentUpdateDialog : Form
             try
             {
                 var result = await AgentHttpClient.SendCommandAsync(target, "Agent.CheckForUpdate");
-                if (result.Ok)
+                if (!result.Ok && result.Message.Contains("Неизвестная команда", StringComparison.OrdinalIgnoreCase))
                 {
-                    success++;
-                    log.AppendText($"    ОТВЕТ: {result.Message}\r\n");
+                    // Совместимость с предыдущими версиями агента: они ещё не знают
+                    // Agent.CheckForUpdate, но поддерживают Agent.Update.
+                    var manifest = await ReadLatestManifestAsync();
+                    if (manifest is null || !manifest.Enabled ||
+                        !Version.TryParse(manifest.Version, out _) ||
+                        string.IsNullOrWhiteSpace(manifest.DownloadUrl) ||
+                        string.IsNullOrWhiteSpace(manifest.Sha256))
+                    {
+                        log.AppendText("    ОШИБКА: некорректный манифест обновлений.\r\n");
+                        continue;
+                    }
+
+                    var parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["version"] = manifest.Version,
+                        ["downloadUrl"] = manifest.DownloadUrl,
+                        ["sha256"] = manifest.Sha256
+                    };
+                    result = await AgentHttpClient.SendCommandWithParametersAsync(target, "Agent.Update", parameters);
+                    log.AppendText(result.Ok
+                        ? $"    СТАРЫЙ АГЕНТ: отправлено обновление {manifest.Version}. {result.Message}\r\n"
+                        : $"    ОШИБКА СОВМЕСТИМОСТИ: {result.Message}\r\n");
                 }
                 else
-                    log.AppendText($"    ОШИБКА: {result.Message}\r\n");
+                {
+                    log.AppendText(result.Ok
+                        ? $"    ОТВЕТ АГЕНТА: {result.Message}\r\n"
+                        : $"    ОШИБКА: {result.Message}\r\n");
+                }
+
+                if (result.Ok) success++;
             }
             catch (Exception ex)
             {
