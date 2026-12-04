@@ -68,9 +68,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 string? request = await reader.ReadLineAsync(token);
                 if (request == "CLOSE_WINDOWS")
                 {
-                    int packed = CloseTaskbarWindows();
-                    int discovered = (packed >> 16) & 0xFFFF;
-                    int sent = packed & 0xFFFF;
+                    var counts = CloseTaskbarWindows();
+                    int discovered = counts.Discovered;
+                    int sent = counts.Sent;
                     await writer.WriteLineAsync($"OK|{discovered}|{sent}");
                 }
                 else
@@ -90,7 +90,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
-    private static int CloseTaskbarWindows()
+    private static (int Discovered, int Sent) CloseTaskbarWindows()
     {
         int discovered = 0;
         int sent = 0;
@@ -132,7 +132,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return true;
         }, IntPtr.Zero);
 
-        return (discovered << 16) | (sent & 0xFFFF);
+        return (discovered, sent);
     }
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
