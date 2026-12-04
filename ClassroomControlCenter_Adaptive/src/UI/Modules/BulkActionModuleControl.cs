@@ -357,6 +357,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                 _selectedKeys.Add(GetComputerKey(pc));
         }
         RefreshComputerList();
+        if (Visible) _ = RefreshModuleStatusAsync();
         return Task.CompletedTask;
     }
 
