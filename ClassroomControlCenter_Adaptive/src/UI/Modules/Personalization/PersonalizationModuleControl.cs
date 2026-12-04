@@ -2,6 +2,7 @@ namespace test1;
 
 public sealed class PersonalizationModuleControl : BulkActionModuleControl
 {
+    protected override string StatusPropertyName => "PersonalizationBlocked";
     public PersonalizationModuleControl()
         : base(
             "Персонализация ПК",
