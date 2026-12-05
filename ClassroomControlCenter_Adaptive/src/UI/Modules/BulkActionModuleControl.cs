@@ -22,7 +22,8 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     private Label lblProgress = null!;
     private Label lblModuleStatus = null!;
     private TextBox txtSearch = null!;
-    private CheckedListBox lstComputers = null!;
+    private DataGridView gridComputers = null!;
+    private bool _refreshingComputerList;
     private Button btnSelectAll = null!;
     private Button btnClear = null!;
     private Button btnPrimary = null!;
@@ -175,25 +176,54 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             txtSearch.Width = Math.Max(100, computerHeader.ClientSize.Width);
         };
 
-        lstComputers = new CheckedListBox
+        gridComputers = new DataGridView
         {
             Dock = DockStyle.Fill,
             BorderStyle = BorderStyle.None,
-            CheckOnClick = true,
-            IntegralHeight = false,
+            BackgroundColor = ThemeManager.BgInput,
+            GridColor = ThemeManager.Border,
             Font = new Font("Segoe UI", 9.5F),
-            ItemHeight = 27,
+            AllowUserToAddRows = false,
+            AllowUserToDeleteRows = false,
+            AllowUserToResizeRows = false,
+            ReadOnly = true,
+            MultiSelect = true,
+            SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+            RowHeadersVisible = false,
+            AutoGenerateColumns = false,
+            ColumnHeadersHeight = 36,
+            RowTemplate = { Height = 32 },
         };
-        lstComputers.ItemCheck += (_, e) =>
+        gridComputers.Columns.Add(new DataGridViewTextBoxColumn
         {
-            if (e.Index < 0 || e.Index >= lstComputers.Items.Count) return;
-            if (lstComputers.Items[e.Index] is not ComputerItem item) return;
-            if (e.NewValue == CheckState.Checked) _selectedKeys.Add(GetComputerKey(item.Computer));
-            else _selectedKeys.Remove(GetComputerKey(item.Computer));
-            if (IsHandleCreated) BeginInvoke((Action)UpdateSelectedCounter);
+            Name = "Computer",
+            HeaderText = "Компьютер",
+            AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+            FillWeight = 58,
+            SortMode = DataGridViewColumnSortMode.NotSortable,
+        });
+        gridComputers.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "Status",
+            HeaderText = "Статус",
+            AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+            FillWeight = 42,
+            SortMode = DataGridViewColumnSortMode.NotSortable,
+        });
+        gridComputers.SelectionChanged += (_, _) =>
+        {
+            if (_refreshingComputerList) return;
+            foreach (DataGridViewRow row in gridComputers.Rows)
+            {
+                if (row.Tag is not ComputerEntry pc) continue;
+                string key = GetComputerKey(pc);
+                if (row.Selected) _selectedKeys.Add(key);
+                else _selectedKeys.Remove(key);
+            }
+            UpdateSelectedCounter();
         };
 
-        cardComputers.Controls.Add(lstComputers);
+        cardComputers.Controls.Add(gridComputers);
         cardComputers.Controls.Add(computerHeader);
 
         // Правая карточка: действия и журнал.
@@ -326,7 +356,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
     private bool CanUpdateStatusUi =>
         !IsDisposed && !Disposing && IsHandleCreated &&
-        lstComputers != null && !lstComputers.IsDisposed &&
+        gridComputers != null && !gridComputers.IsDisposed &&
         txtSearch != null && !txtSearch.IsDisposed &&
         lblModuleStatus != null && !lblModuleStatus.IsDisposed;
 
@@ -452,8 +482,9 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         // Не обращаемся к WinForms-контролам, которые начали освобождаться.
         if (!CanUpdateStatusUi) return;
         string filter = txtSearch.Text.Trim();
-        lstComputers.BeginUpdate();
-        lstComputers.Items.Clear();
+        _refreshingComputerList = true;
+        gridComputers.SuspendLayout();
+        gridComputers.Rows.Clear();
         foreach (var pc in _allComputers)
         {
             string searchable = $"{pc.DisplayName} {pc.HostName} {pc.IpAddress}";
@@ -461,9 +492,17 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                 continue;
             string key = GetComputerKey(pc);
             string status = _computerStatuses.TryGetValue(key, out var currentStatus) ? currentStatus : "ПРОВЕРКА…";
-            lstComputers.Items.Add(new ComputerItem(pc, status), _selectedKeys.Contains(key));
+            int index = gridComputers.Rows.Add(pc.DisplayName, status);
+            var row = gridComputers.Rows[index];
+            row.Tag = pc;
+            row.Selected = _selectedKeys.Contains(key);
         }
-        lstComputers.EndUpdate();
+        gridComputers.ClearSelection();
+        foreach (DataGridViewRow row in gridComputers.Rows)
+            if (row.Tag is ComputerEntry pc && _selectedKeys.Contains(GetComputerKey(pc)))
+                row.Selected = true;
+        gridComputers.ResumeLayout();
+        _refreshingComputerList = false;
         UpdateSelectedCounter();
     }
 
@@ -515,8 +554,18 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         foreach (Control control in cardActions.Controls)
             ApplyChildTheme(control);
 
-        lstComputers.BackColor = ThemeManager.BgInput;
-        lstComputers.ForeColor = ThemeManager.TextPrimary;
+        gridComputers.BackgroundColor = ThemeManager.BgInput;
+        gridComputers.ForeColor = ThemeManager.TextPrimary;
+        gridComputers.GridColor = ThemeManager.Border;
+        gridComputers.EnableHeadersVisualStyles = false;
+        gridComputers.ColumnHeadersDefaultCellStyle.BackColor = ThemeManager.BgCard;
+        gridComputers.ColumnHeadersDefaultCellStyle.ForeColor = ThemeManager.TextSecondary;
+        gridComputers.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        gridComputers.DefaultCellStyle.BackColor = ThemeManager.BgInput;
+        gridComputers.DefaultCellStyle.ForeColor = ThemeManager.TextPrimary;
+        gridComputers.DefaultCellStyle.SelectionBackColor = ThemeManager.SelectBg;
+        gridComputers.DefaultCellStyle.SelectionForeColor = ThemeManager.TextPrimary;
+        gridComputers.AlternatingRowsDefaultCellStyle.BackColor = ThemeManager.BgCard;
         txtSearch.BackColor = ThemeManager.BgInput;
         txtSearch.ForeColor = ThemeManager.TextPrimary;
         txtLog.BackColor = ThemeManager.BgInput;
@@ -624,18 +673,5 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         }
     }
 
-    private sealed class ComputerItem
-    {
-        public ComputerEntry Computer { get; }
-        private readonly string _status;
 
-        public ComputerItem(ComputerEntry computer, string status)
-        {
-            Computer = computer;
-            _status = status;
-        }
-
-        public override string ToString() =>
-            $"{Computer.DisplayName}     {Computer.IpAddress}     │     Блокировка: {_status}";
-    }
 }
