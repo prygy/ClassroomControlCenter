@@ -181,7 +181,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             Dock = DockStyle.Fill,
             BorderStyle = BorderStyle.None,
             BackgroundColor = ThemeManager.BgInput,
-            GridColor = ThemeManager.Border,
+            GridColor = ThemeManager.BgCard,
             Font = new Font("Segoe UI", 9.5F),
             AllowUserToAddRows = false,
             AllowUserToDeleteRows = false,
@@ -192,23 +192,26 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             RowHeadersVisible = false,
             AutoGenerateColumns = false,
             ColumnHeadersHeight = 36,
-            RowTemplate = { Height = 32 },
         };
-        gridComputers.Columns.Add(new DataGridViewTextBoxColumn
+        gridComputers.RowTemplate.Height = 32;
+        gridComputers.Columns.AddRange(new DataGridViewColumn[]
+        {
+            new DataGridViewTextBoxColumn
         {
             Name = "Computer",
             HeaderText = "Компьютер",
             AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
             FillWeight = 58,
             SortMode = DataGridViewColumnSortMode.NotSortable,
-        });
-        gridComputers.Columns.Add(new DataGridViewTextBoxColumn
-        {
-            Name = "Status",
-            HeaderText = "Статус",
-            AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
-            FillWeight = 42,
-            SortMode = DataGridViewColumnSortMode.NotSortable,
+        },
+            new DataGridViewTextBoxColumn
+            {
+                Name = "Status",
+                HeaderText = "Статус",
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                FillWeight = 42,
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+            }
         });
         gridComputers.SelectionChanged += (_, _) =>
         {
@@ -556,7 +559,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
         gridComputers.BackgroundColor = ThemeManager.BgInput;
         gridComputers.ForeColor = ThemeManager.TextPrimary;
-        gridComputers.GridColor = ThemeManager.Border;
+        gridComputers.GridColor = ThemeManager.BgCard;
         gridComputers.EnableHeadersVisualStyles = false;
         gridComputers.ColumnHeadersDefaultCellStyle.BackColor = ThemeManager.BgCard;
         gridComputers.ColumnHeadersDefaultCellStyle.ForeColor = ThemeManager.TextSecondary;
