@@ -256,8 +256,8 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
         if (InvokeRequired)
         {
             try { BeginInvoke((Action)(() => SetRow(row, status, details, success, expectedGeneration))); }
-            catch (InvalidOperationException) { }
             catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
             return;
         }
         if (!CanUpdateRow(row, expectedGeneration)) return;
