@@ -66,7 +66,6 @@ jobs:
           --configuration Release
           --runtime win-x64
           --self-contained true
-          --no-incremental
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true
@@ -78,7 +77,6 @@ jobs:
           --configuration Release
           --runtime win-x64
           --self-contained true
-          --no-incremental
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true
