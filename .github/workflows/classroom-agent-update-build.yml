@@ -46,6 +46,25 @@ jobs:
           -p:EnableCompressionInSingleFile=true
           --output ClassroomAgentInstaller/publish
 
+      - name: Verify published agent and installer versions
+        shell: pwsh
+        run: |
+          $agentExe = "ClassroomAgentInstaller/publish/ClassroomAgent.exe"
+          if (-not (Test-Path $agentExe)) {
+            throw "Published agent executable was not found: $agentExe"
+          }
+          $agentVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($agentExe).FileVersion
+          if ($agentVersion -ne $env:AGENT_VERSION) {
+            throw "Agent EXE version ($agentVersion) does not match project version ($env:AGENT_VERSION). Refusing to publish."
+          }
+          $installerScript = Get-Content "ClassroomAgentInstaller/ClassroomAgent.iss" -Raw
+          if ($installerScript -notmatch '(?m)^#define MyAppVersion "([^"]+)"') {
+            throw "MyAppVersion was not found in ClassroomAgent.iss."
+          }
+          if ($Matches[1] -ne $env:AGENT_VERSION) {
+            throw "Installer version ($($Matches[1])) does not match agent version ($env:AGENT_VERSION). Refusing to publish."
+          }
+
       - name: Publish ClassroomAgentTray
         run: >
           dotnet publish AgentTray/ClassroomAgentTray.csproj
