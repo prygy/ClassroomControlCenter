@@ -438,8 +438,8 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colNum", HeaderText = "№", FillWeight = 5, MinimumWidth = 42 });
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colName", HeaderText = "КОМПЬЮТЕР", FillWeight = 24, MinimumWidth = 130 });
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colIp", HeaderText = "IP-АДРЕС", FillWeight = 20, MinimumWidth = 115 });
-        grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colStatus", HeaderText = "СЕТЬ", FillWeight = 15, MinimumWidth = 100 });
-        grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colPing", HeaderText = "ОТКЛИК", FillWeight = 10, MinimumWidth = 75 });
+        grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colStatus", HeaderText = "СЕТЬ", FillWeight = 15, MinimumWidth = 100, Visible = false });
+        grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colPing", HeaderText = "ОТКЛИК", FillWeight = 10, MinimumWidth = 75, Visible = false });
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colAgent", HeaderText = "АГЕНТ / ВЕРСИЯ", FillWeight = 26, MinimumWidth = 150 });
     }
 
