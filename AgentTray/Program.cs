@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Diagnostics;
-using System.ComponentModel;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.IO.Pipes;
@@ -14,6 +13,16 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        // Защита от одновременного запуска службой и автозагрузкой Windows.
+        // Local ограничивает mutex текущим пользовательским сеансом.
+        using var singleInstance = new Mutex(
+            initiallyOwned: true,
+            name: @"Local\ClassroomAgentTray_SingleInstance",
+            createdNew: out bool createdNew);
+
+        if (!createdNew)
+            return;
+
         ApplicationConfiguration.Initialize();
         Application.Run(new TrayApplicationContext());
     }
@@ -32,17 +41,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     public TrayApplicationContext()
     {
         _currentIcon = CreateStatusIcon(Color.Gray);
-        var menu = new ContextMenuStrip();
-        var restartItem = new ToolStripMenuItem("Перезапустить службу");
-        restartItem.Click += (_, _) => RestartService();
-        menu.Items.Add(restartItem);
-
         _icon = new NotifyIcon
         {
             Visible = true,
             Text = "ClassroomAgent: проверка...",
-            Icon = _currentIcon,
-            ContextMenuStrip = menu
+            Icon = _currentIcon
         };
         _timer = new System.Windows.Forms.Timer { Interval = 5000 };
         _timer.Tick += async (_, _) => await CheckAgentAsync();
@@ -163,40 +166,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private static extern IntPtr SendMessageTimeout(
         IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam,
         uint flags, uint timeout, out IntPtr result);
-
-    private void RestartService()
-    {
-        try
-        {
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = "-NoProfile -WindowStyle Hidden -Command \"Restart-Service -Name 'ClassroomAgent' -Force -ErrorAction Stop\"",
-                UseShellExecute = true,
-                Verb = "runas",
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
-
-            Process.Start(startInfo);
-            _icon.ShowBalloonTip(
-                3000,
-                "ClassroomAgent",
-                "Запрошен перезапуск службы. Подтвердите запрос UAC, если он появится.",
-                ToolTipIcon.Info);
-        }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-        {
-            _icon.ShowBalloonTip(3000, "ClassroomAgent", "Перезапуск отменён пользователем.", ToolTipIcon.Warning);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(
-                $"Не удалось запустить перезапуск службы ClassroomAgent.\n\n{ex.Message}",
-                "ClassroomAgent",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
-        }
-    }
 
     private async Task CheckAgentAsync()
     {
