@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Diagnostics;
+using System.ComponentModel;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.IO.Pipes;
@@ -47,11 +48,62 @@ internal sealed class TrayApplicationContext : ApplicationContext
             Text = "ClassroomAgent: проверка...",
             Icon = _currentIcon
         };
+        var contextMenu = new ContextMenuStrip();
+        contextMenu.Items.Add("Перезапустить службу", null, async (_, _) => await RestartServiceAsync());
+        _icon.ContextMenuStrip = contextMenu;
         _timer = new System.Windows.Forms.Timer { Interval = 5000 };
         _timer.Tick += async (_, _) => await CheckAgentAsync();
         _timer.Start();
         _ = CheckAgentAsync();
         _pipeTask = Task.Run(() => RunPipeServerAsync(_pipeCts.Token));
+    }
+
+    private async Task RestartServiceAsync()
+    {
+        try
+        {
+            string powerShell = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "WindowsPowerShell", "v1.0", "powershell.exe");
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = powerShell,
+                Arguments = "-NoProfile -NonInteractive -WindowStyle Hidden -Command \"$ErrorActionPreference='Stop'; try { Restart-Service -Name 'ClassroomAgent' -Force -ErrorAction Stop; exit 0 } catch { exit 1 }\"",
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+
+            using var process = Process.Start(startInfo);
+            if (process is null)
+            {
+                ShowRestartMessage("Не удалось запустить перезапуск службы.", ToolTipIcon.Error);
+                return;
+            }
+
+            await process.WaitForExitAsync();
+            if (process.ExitCode == 0)
+                ShowRestartMessage("Служба ClassroomAgent перезапущена.", ToolTipIcon.Info);
+            else
+                ShowRestartMessage("Не удалось перезапустить службу. Проверьте права пользователя.", ToolTipIcon.Error);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            ShowRestartMessage("Перезапуск отменён в окне контроля учётных записей.", ToolTipIcon.Warning);
+        }
+        catch (Exception ex)
+        {
+            ShowRestartMessage("Ошибка перезапуска службы: " + ex.Message, ToolTipIcon.Error);
+        }
+    }
+
+    private void ShowRestartMessage(string message, ToolTipIcon icon)
+    {
+        _icon.BalloonTipTitle = "ClassroomAgent";
+        _icon.BalloonTipText = message.Length > 250 ? message[..250] : message;
+        _icon.BalloonTipIcon = icon;
+        _icon.ShowBalloonTip(4000);
     }
 
     private static async Task RunPipeServerAsync(CancellationToken token)
@@ -243,6 +295,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _timer.Stop();
         _timer.Dispose();
         _icon.Visible = false;
+        _icon.ContextMenuStrip?.Dispose();
         _icon.Dispose();
         _currentIcon?.Dispose();
         _http.Dispose();
