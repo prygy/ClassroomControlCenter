@@ -222,15 +222,45 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
         _setupButton.Enabled = false;
         try
         {
-            var targets = rows ?? _grid.Rows.Cast<DataGridViewRow>().ToList();
-            foreach (var row in targets)
+            // Проверяем не более четырёх компьютеров одновременно — так же,
+            // как в модулях персонализации и AppLocker. Это ускоряет обход кабинета,
+            // не создавая чрезмерное количество одновременных HTTP-запросов.
+            var targets = (rows ?? _grid.Rows.Cast<DataGridViewRow>().ToList())
+                .Where(row => row.Tag is ComputerEntry)
+                .ToList();
+
+            using var semaphore = new SemaphoreSlim(4, 4);
+            var tasks = targets.Select(async row =>
             {
-                if (!CanUpdateRow(row, generation)) break;
-                if (row.Tag is not ComputerEntry pc) continue;
-                SetRow(row, "Выполняется...", "", false, generation);
-                try { await action(pc, row); }
-                catch (Exception ex) { SetRow(row, "Ошибка", ex.Message, false, generation); }
-            }
+                if (generation != Volatile.Read(ref _viewGeneration) || IsDisposed)
+                    return;
+
+                if (row.Tag is not ComputerEntry pc)
+                    return;
+
+                await semaphore.WaitAsync();
+                try
+                {
+                    if (generation != Volatile.Read(ref _viewGeneration) || IsDisposed)
+                        return;
+
+                    SetRow(row, "Выполняется...", "", false, generation);
+                    try
+                    {
+                        await action(pc, row);
+                    }
+                    catch (Exception ex)
+                    {
+                        SetRow(row, "Ошибка", ex.Message, false, generation);
+                    }
+                }
+                finally
+                {
+                    semaphore.Release();
+                }
+            }).ToArray();
+
+            await Task.WhenAll(tasks);
         }
         finally
         {
