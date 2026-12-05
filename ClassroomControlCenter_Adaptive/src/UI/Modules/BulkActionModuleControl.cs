@@ -57,13 +57,21 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         PrimaryActionText = primaryActionText;
         SecondaryActionText = secondaryActionText;
         BuildInterface(actionTitle, actionHint);
-        _statusTimer.Tick += async (_, _) => await RefreshModuleStatusAsync();
+        _statusTimer.Tick += async (_, _) =>
+        {
+            if (Visible && !string.IsNullOrEmpty(StatusPropertyName))
+                await RefreshModuleStatusAsync();
+        };
         VisibleChanged += async (_, _) =>
         {
             if (Visible)
             {
-                _statusTimer.Start();
-                await RefreshModuleStatusAsync();
+                // Экспериментальная вкладка не использует фоновую проверку состояния.
+                if (!string.IsNullOrEmpty(StatusPropertyName))
+                {
+                    _statusTimer.Start();
+                    await RefreshModuleStatusAsync();
+                }
             }
             else
             {
