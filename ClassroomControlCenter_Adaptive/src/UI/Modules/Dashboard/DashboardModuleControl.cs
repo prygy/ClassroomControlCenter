@@ -548,14 +548,7 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
             return;
         }
 
-        var confirm = MessageBox.Show(this,
-            $"Отправить запрос на проверку обновлений всем компьютерам кабинета ({classroom.Computers.Count})?\n\n" +
-            "Запросы будут отправляться по очереди с интервалом 1–2 секунды. Если будет найдена новая версия, агент автоматически скачает и установит её.",
-            "Подтверждение проверки",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-        if (confirm != DialogResult.Yes)
-            return;
-
+        // Запускаем сразу по нажатию: каждый следующий ПК получает команду через 1–2 секунды.
         isCheckingAgentUpdates = true;
         btnAgentUpdate.Enabled = false;
         btnAgentUpdate.Text = "Проверка…";
