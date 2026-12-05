@@ -32,6 +32,8 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     private Panel panelActionButtons = null!;
     private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 15000 };
     private bool _statusCheckRunning;
+    private CancellationTokenSource? _statusCheckCts;
+    private DateTime _lastCompleteStatusCheck = DateTime.MinValue;
     private int _classroomVersion;
 
     protected string PrimaryActionText { get; }
@@ -56,8 +58,25 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         SecondaryActionText = secondaryActionText;
         BuildInterface(actionTitle, actionHint);
         _statusTimer.Tick += async (_, _) => await RefreshModuleStatusAsync();
-        VisibleChanged += async (_, _) => { if (Visible) { await RefreshModuleStatusAsync(); _statusTimer.Start(); } else _statusTimer.Stop(); };
-        Disposed += (_, _) => _statusTimer.Stop();
+        VisibleChanged += async (_, _) =>
+        {
+            if (Visible)
+            {
+                _statusTimer.Start();
+                await RefreshModuleStatusAsync();
+            }
+            else
+            {
+                _statusTimer.Stop();
+                _statusCheckCts?.Cancel();
+            }
+        };
+        Disposed += (_, _) =>
+        {
+            _statusTimer.Stop();
+            _statusCheckCts?.Cancel();
+            _statusCheckCts?.Dispose();
+        };
     }
 
     protected void SetActionHandler(Func<List<ComputerEntry>, bool, Task<(int Success, int Failed)>> handler)
@@ -307,6 +326,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     {
         if (_statusCheckRunning || !CanUpdateStatusUi || !Visible ||
             string.IsNullOrEmpty(StatusPropertyName)) return;
+        if (DateTime.UtcNow - _lastCompleteStatusCheck < TimeSpan.FromMinutes(1)) return;
         if (_allComputers.Count == 0)
         {
             lblModuleStatus.Text = "Статус: в кабинете нет компьютеров";
@@ -314,6 +334,9 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         }
 
         _statusCheckRunning = true;
+        _statusCheckCts?.Dispose();
+        _statusCheckCts = new CancellationTokenSource();
+        var checkToken = _statusCheckCts.Token;
         lblModuleStatus.Text = "Статус: проверка компьютеров…";
 
         // Снимок защищает от смены кабинета во время сетевых запросов.
@@ -327,14 +350,14 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
             var checks = computersToCheck.Select(async pc =>
             {
-                await semaphore.WaitAsync();
+                await semaphore.WaitAsync(checkToken);
                 try
                 {
                     string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
                     try
                     {
                         var result = await AgentHttpClient.SendCommandDetailedAsync(
-                            target, "Agent.GetStatus", timeoutMs: 3000);
+                            target, "Agent.GetStatus", ct: checkToken, timeoutMs: 3000);
 
                         bool? state = null;
                         if (result.Ok && result.Data is JsonElement data && data.ValueKind == JsonValueKind.Object)
@@ -352,6 +375,10 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
                         return (Computer: pc, RequestOk: result.Ok, State: state);
                     }
+                    catch (OperationCanceledException) when (checkToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
                     catch
                     {
                         return (Computer: pc, RequestOk: false, State: (bool?)null);
@@ -361,6 +388,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             }).ToArray();
 
             var results = await Task.WhenAll(checks);
+            checkToken.ThrowIfCancellationRequested();
 
             if (CanUpdateStatusUi && Visible && classroomVersion == _classroomVersion)
             {
@@ -380,14 +408,24 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                 }
 
                 RefreshComputerList();
+                _lastCompleteStatusCheck = DateTime.UtcNow;
                 lblModuleStatus.Text = $"Состояние ПК: заблокировано {blocked} · разблокировано {unblocked} · недоступно {unavailable} · нет данных {noData}";
             }
+        }
+        catch (OperationCanceledException) when (checkToken.IsCancellationRequested)
+        {
+            // Вкладка скрыта или кабинет изменён: проверка не считается завершённой.
         }
         catch (Exception ex)
         {
             if (CanUpdateStatusUi) lblModuleStatus.Text = $"Статус: ошибка проверки — {ex.Message}";
         }
-        finally { _statusCheckRunning = false; }
+        finally
+        {
+            _statusCheckRunning = false;
+            _statusCheckCts?.Dispose();
+            _statusCheckCts = null;
+        }
     }
     private void SetAllChecked(bool state)
     {
@@ -433,6 +471,8 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     public virtual Task OnClassroomChangedAsync()
     {
         _classroomVersion++;
+        _statusCheckCts?.Cancel();
+        _lastCompleteStatusCheck = DateTime.MinValue;
         _allComputers.Clear();
         _selectedKeys.Clear();
         _computerStatuses.Clear();
