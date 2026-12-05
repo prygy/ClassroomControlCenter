@@ -468,6 +468,102 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             _statusCheckCts = null;
         }
     }
+    /// <summary>
+    /// После операции перечитывает фактическое состояние только затронутых компьютеров.
+    /// Проверка не зависит от минутного интервала фонового обновления.
+    /// </summary>
+    private async Task RefreshSelectedComputerStatusesAsync(IReadOnlyList<ComputerEntry> computers)
+    {
+        if (string.IsNullOrEmpty(StatusPropertyName) || computers.Count == 0) return;
+
+        // Не допускаем одновременного изменения одной и той же таблицы двумя проверками.
+        if (_statusCheckRunning)
+        {
+            _statusCheckCts?.Cancel();
+            while (_statusCheckRunning && !IsDisposed)
+                await Task.Delay(50);
+        }
+        if (IsDisposed || Disposing) return;
+
+        _statusCheckRunning = true;
+        _statusCheckCts?.Dispose();
+        _statusCheckCts = new CancellationTokenSource();
+        var token = _statusCheckCts.Token;
+        int classroomVersion = _classroomVersion;
+
+        try
+        {
+            await Task.Delay(500, token); // Даём агенту применить команду до чтения состояния.
+            using var semaphore = new SemaphoreSlim(4, 4);
+            var checks = computers.Select(async pc =>
+            {
+                await semaphore.WaitAsync(token);
+                try
+                {
+                    string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
+                    var result = await AgentHttpClient.SendCommandDetailedAsync(
+                        target, "Agent.GetStatus", ct: token, timeoutMs: 3000);
+
+                    bool? state = null;
+                    if (result.Ok && result.Data is JsonElement data && data.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var property in data.EnumerateObject())
+                        {
+                            if (!string.Equals(property.Name, StatusPropertyName, StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            if (property.Value.ValueKind == JsonValueKind.True) state = true;
+                            else if (property.Value.ValueKind == JsonValueKind.False) state = false;
+                            break;
+                        }
+                    }
+
+                    return (Computer: pc, RequestOk: result.Ok, State: state);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch
+                {
+                    return (Computer: pc, RequestOk: false, State: (bool?)null);
+                }
+                finally
+                {
+                    semaphore.Release();
+                }
+            }).ToArray();
+
+            var results = await Task.WhenAll(checks);
+            token.ThrowIfCancellationRequested();
+
+            if (CanUpdateStatusUi && Visible && classroomVersion == _classroomVersion)
+            {
+                foreach (var item in results)
+                {
+                    string status = !item.RequestOk ? "НЕДОСТУПЕН" :
+                        item.State == true ? "ЗАБЛОКИРОВАН" :
+                        item.State == false ? "РАЗБЛОКИРОВАН" : "НЕТ ДАННЫХ";
+                    _computerStatuses[GetComputerKey(item.Computer)] = status;
+                }
+
+                RefreshComputerList();
+                int confirmed = results.Count(x => x.RequestOk && x.State.HasValue);
+                lblModuleStatus.Text = $"Статус обновлён: {confirmed} из {results.Length} компьютеров подтверждено";
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Проверка отменена при смене кабинета или скрытии вкладки.
+        }
+        finally
+        {
+            _statusCheckRunning = false;
+            _statusCheckCts?.Dispose();
+            _statusCheckCts = null;
+        }
+    }
+
     private void SetAllChecked(bool state)
     {
         foreach (var pc in _allComputers)
@@ -663,6 +759,13 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             var result = await _actionHandler(selected, primaryAction);
             lblProgress.Text = $"Завершено: успешно {result.Success}, ошибок {result.Failed}";
             AppendLog($"Итог: успешно {result.Success}, ошибок {result.Failed}.", result.Failed == 0 ? ThemeManager.AccentGreen : ThemeManager.AccentAmber);
+
+            if (!string.IsNullOrEmpty(StatusPropertyName))
+            {
+                lblProgress.Text = "Проверка фактического состояния изменённых компьютеров…";
+                await RefreshSelectedComputerStatusesAsync(selected);
+                lblProgress.Text = $"Завершено: успешно {result.Success}, ошибок {result.Failed}";
+            }
         }
         catch (Exception ex)
         {
