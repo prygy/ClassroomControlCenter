@@ -1,7 +1,7 @@
 {
   "enabled": true,
-  "version": "1.0.9.0",
-  "downloadUrl": "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-agent-v1.0.9.0/ClassroomAgent-Setup.exe",
+  "version": "1.0.9.1",
+  "downloadUrl": "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-agent-v1.0.9.1/ClassroomAgent-Setup.exe",
   "sha256": "9d47f78df6cee15aa77213a5eb04aadd2a8247fee39434ee6afff69e5bedb5d5",
   "releaseNotes": "ClassroomAgent  добавлена команда штатного закрытия окон через AgentTray и вкладка экспериментальных функций в CCC."
 }
