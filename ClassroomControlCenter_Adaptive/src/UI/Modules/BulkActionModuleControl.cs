@@ -41,6 +41,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     protected string SecondaryActionText { get; }
     protected IReadOnlyList<ComputerEntry> AllComputers => _allComputers;
     protected virtual string StatusPropertyName => string.Empty;
+    protected virtual bool ShowComputerStatusColumn => true;
 
     public string ModuleTitle { get; }
     public string ModuleSubtitle { get; }
@@ -194,25 +195,29 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             ColumnHeadersHeight = 36,
         };
         gridComputers.RowTemplate.Height = 32;
-        gridComputers.Columns.AddRange(new DataGridViewColumn[]
+        var computerColumns = new List<DataGridViewColumn>
         {
             new DataGridViewTextBoxColumn
+            {
+                Name = "Computer",
+                HeaderText = "Компьютер",
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                FillWeight = 58,
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+            }
+        };
+        if (ShowComputerStatusColumn)
         {
-            Name = "Computer",
-            HeaderText = "Компьютер",
-            AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
-            FillWeight = 58,
-            SortMode = DataGridViewColumnSortMode.NotSortable,
-        },
-            new DataGridViewTextBoxColumn
+            computerColumns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "Status",
                 HeaderText = "Статус",
                 AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
                 FillWeight = 42,
                 SortMode = DataGridViewColumnSortMode.NotSortable,
-            }
-        });
+            });
+        }
+        gridComputers.Columns.AddRange(computerColumns.ToArray());
         gridComputers.SelectionChanged += (_, _) =>
         {
             if (_refreshingComputerList) return;
@@ -591,7 +596,9 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                 continue;
             string key = GetComputerKey(pc);
             string status = _computerStatuses.TryGetValue(key, out var currentStatus) ? currentStatus : "ПРОВЕРКА…";
-            int index = gridComputers.Rows.Add(pc.DisplayName, status);
+            int index = ShowComputerStatusColumn
+                ? gridComputers.Rows.Add(pc.DisplayName, status)
+                : gridComputers.Rows.Add(pc.DisplayName);
             var row = gridComputers.Rows[index];
             row.Tag = pc;
             row.Selected = _selectedKeys.Contains(key);
