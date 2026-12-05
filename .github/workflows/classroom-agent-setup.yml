@@ -1,4 +1,4 @@
-name: ClassroomAgent setup 1.0.9.1
+name: ClassroomAgent standalone setup
 
 on:
   push:
@@ -26,6 +26,34 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Read and validate versions
+        shell: pwsh
+        run: |
+          [xml]$agentProject = Get-Content "WorkerService1/WorkerService1.csproj"
+          [xml]$trayProject = Get-Content "AgentTray/ClassroomAgentTray.csproj"
+          $agentVersion = $agentProject.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1 -ExpandProperty Version
+          $trayVersion = $trayProject.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1 -ExpandProperty Version
+          if (-not $agentVersion -or $agentVersion -ne $trayVersion) {
+            throw "Agent and tray versions must both be set and equal."
+          }
+          "AGENT_VERSION=$agentVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Remove stale build outputs
+        shell: pwsh
+        run: |
+          $paths = @(
+            "WorkerService1/bin", "WorkerService1/obj",
+            "AgentTray/bin", "AgentTray/obj",
+            "ClassroomAgentInstaller/publish",
+            "ClassroomAgentInstaller/TrayPublish",
+            "ClassroomAgentInstaller/Output"
+          )
+          foreach ($path in $paths) {
+            if (Test-Path $path) { Remove-Item $path -Recurse -Force }
+          }
+          New-Item -ItemType Directory -Force "ClassroomAgentInstaller/publish" | Out-Null
+          New-Item -ItemType Directory -Force "ClassroomAgentInstaller/TrayPublish" | Out-Null
+
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
@@ -35,41 +63,60 @@ jobs:
           --configuration Release
           --runtime win-x64
           --self-contained true
+          --no-incremental
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true
           --output ClassroomAgentInstaller/publish
 
-      - name: Publish updated ClassroomAgentTray
+      - name: Publish ClassroomAgentTray
         run: >
           dotnet publish AgentTray/ClassroomAgentTray.csproj
           --configuration Release
           --runtime win-x64
           --self-contained true
+          --no-incremental
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true
           --output ClassroomAgentInstaller/TrayPublish
 
+      - name: Verify published binaries
+        shell: pwsh
+        run: |
+          $agentExe = "ClassroomAgentInstaller/publish/ClassroomAgent.exe"
+          $trayExe = "ClassroomAgentInstaller/TrayPublish/ClassroomAgentTray.exe"
+          foreach ($file in @($agentExe, $trayExe)) {
+            if (-not (Test-Path $file)) { throw "Missing published executable: $file" }
+            $actual = [Diagnostics.FileVersionInfo]::GetVersionInfo($file).FileVersion
+            if ($actual -ne $env:AGENT_VERSION) {
+              throw "$file has version $actual, expected $env:AGENT_VERSION."
+            }
+          }
+          $iss = Get-Content "ClassroomAgentInstaller/ClassroomAgent.iss" -Raw
+          if ($iss -notmatch '(?m)^#define MyAppVersion "([^"]+)"' -or $Matches[1] -ne $env:AGENT_VERSION) {
+            throw "Installer script version does not match $env:AGENT_VERSION."
+          }
+
       - name: Compile setup
         shell: pwsh
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe"
-          if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\\Inno Setup 6\\ISCC.exe" }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
           if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found." }
           & $iscc "ClassroomAgentInstaller/ClassroomAgent.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed: $LASTEXITCODE" }
-          $installer = "ClassroomAgentInstaller/Output/ClassroomAgent-Setup-1.0.9.1.exe"
+          $installer = "ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe"
           if (-not (Test-Path $installer)) { throw "Installer was not created: $installer" }
           $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
-          "$hash  ClassroomAgent-Setup-1.0.9.1.exe" | Set-Content "ClassroomAgentInstaller/Output/ClassroomAgent-Setup-1.0.9.1.exe.sha256.txt" -Encoding ascii
+          "$hash  ClassroomAgent-Setup.exe" | Set-Content "ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe.sha256.txt" -Encoding ascii
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ClassroomAgent-Setup-1.0.9.1
+          name: ClassroomAgent-Setup-${{ env.AGENT_VERSION }}-standalone
           path: |
-            ClassroomAgentInstaller/Output/ClassroomAgent-Setup-1.0.9.1.exe
-            ClassroomAgentInstaller/Output/ClassroomAgent-Setup-1.0.9.1.exe.sha256.txt
+            ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe
+            ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe.sha256.txt
           if-no-files-found: error
           retention-days: 30
