@@ -1,5 +1,5 @@
 #define MyAppName "ClassroomAgent"
-#define MyAppVersion "1.0.9.1"
+#define MyAppVersion "1.0.9.2"
 #define MyAppPublisher "Classroom Control"
 
 [Setup]
@@ -14,7 +14,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 OutputDir=Output
-OutputBaseFilename=ClassroomAgent-Setup-1.0.9.1
+OutputBaseFilename=ClassroomAgent-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
