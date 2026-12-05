@@ -3,6 +3,7 @@ namespace test1;
 /// <summary>Экспериментальные функции управления интерактивным сеансом пользователя.</summary>
 public sealed class ExperimentalModuleControl : BulkActionModuleControl
 {
+    protected override bool ShowComputerStatusColumn => false;
     public ExperimentalModuleControl()
         : base(
             "Экспериментальные функции",
