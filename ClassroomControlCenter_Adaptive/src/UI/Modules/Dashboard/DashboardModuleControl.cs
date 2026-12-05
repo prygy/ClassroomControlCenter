@@ -576,9 +576,9 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
 
                 row.Cells["colAgent"].Value = result.Ok
                     ? (result.updateAvailable
-                        ? $"Обновить: {result.Version} → {latestAgentVersion}"
-                        : $"Версия {result.Version} · актуально")
-                    : (result.isOnline ? "Нет ответа агента" : "Компьютер недоступен");
+                        ? $"Агент доступен · обновить: {result.Version} → {latestAgentVersion}"
+                        : $"Агент доступен · версия {result.Version} · актуально")
+                    : (result.isOnline ? "Агент недоступен" : "Компьютер недоступен");
                 row.Cells["colAgent"].Style.ForeColor = result.Ok
                     ? (result.updateAvailable ? ThemeManager.AccentAmber : ThemeManager.AccentGreen)
                     : (result.isOnline ? ThemeManager.AccentAmber : ThemeManager.TextSecondary);
