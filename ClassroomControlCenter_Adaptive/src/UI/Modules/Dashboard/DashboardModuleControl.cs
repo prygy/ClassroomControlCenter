@@ -552,11 +552,14 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
             {
                 string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
                 var pingResult = await PingHostAsync(pc.HostName, pc.IpAddress);
+                var agentTimer = System.Diagnostics.Stopwatch.StartNew();
                 var agentResult = await AgentHttpClient.GetVersionAsync(target, AgentHttpClient.DefaultPort, 1800);
+                agentTimer.Stop();
+                long agentResponseMs = agentResult.Ok ? agentTimer.ElapsedMilliseconds : 0;
                 bool isOnline = pingResult.online || agentResult.Ok;
                 bool updateAvailable = agentResult.Ok && Version.TryParse(agentResult.Version, out var installedVersion)
                     && Version.TryParse(latestAgentVersion, out var latestVersion) && installedVersion < latestVersion;
-                return (index, isOnline, pingResult.ms, agentResult.Ok, agentResult.Version, agentResult.Message, updateAvailable);
+                return (index, isOnline, pingResult.ms, agentResult.Ok, agentResult.Version, agentResult.Message, updateAvailable, agentResponseMs);
             }).ToList();
 
             var results = await Task.WhenAll(tasks);
@@ -576,9 +579,9 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
 
                 row.Cells["colAgent"].Value = result.Ok
                     ? (result.updateAvailable
-                        ? $"Агент доступен · обновить: {result.Version} → {latestAgentVersion}"
-                        : $"Агент доступен · версия {result.Version} · актуально")
-                    : (result.isOnline ? "Агент недоступен" : "Компьютер недоступен");
+                        ? $"Отклик {result.agentResponseMs} мс · версия {result.Version} · обновить до {latestAgentVersion}"
+                        : $"Отклик {result.agentResponseMs} мс · версия {result.Version}")
+                    : (result.isOnline ? "Агент не отвечает" : "Компьютер недоступен");
                 row.Cells["colAgent"].Style.ForeColor = result.Ok
                     ? (result.updateAvailable ? ThemeManager.AccentAmber : ThemeManager.AccentGreen)
                     : (result.isOnline ? ThemeManager.AccentAmber : ThemeManager.TextSecondary);
