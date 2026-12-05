@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace test1;
 
 /// <summary>
@@ -24,10 +26,6 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
     private readonly Panel tableHeader = new();
     private readonly Panel actionBar = new();
     private readonly DataGridView grid = new();
-    private readonly TextBox txtSearch = new();
-    private readonly Panel searchHost = new();
-    private readonly Label lblSearchPlaceholder = new();
-    private readonly Label lblSearchIcon = new();
     private readonly ComboBox cmbFilter = new();
     private readonly Button btnRefresh = new();
     private readonly Button btnAgentUpdate = new();
@@ -48,6 +46,7 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
 
     private bool isScanning;
     private bool isRunningAction;
+    private bool isCheckingAgentUpdates;
 
     public DashboardModuleControl()
     {
@@ -61,6 +60,14 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
     private TableLayoutPanel? toolsPanelRef;
     private TableLayoutPanel? statsGridRef;
 
+    private sealed class LatestAgentManifest
+    {
+        public bool Enabled { get; set; }
+        public string Version { get; set; } = "";
+        public string DownloadUrl { get; set; } = "";
+        public string Sha256 { get; set; } = "";
+    }
+
     private void BuildLayout()
     {
         root.Dock = DockStyle.Fill;
@@ -68,8 +75,7 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         root.Padding = Padding.Empty;
         Controls.Add(root);
 
-        // Toolbar: title row + tools row. Tools use percent + min sizes so they
-        // shrink gracefully instead of overflowing on narrow windows.
+        // Toolbar: title row + tools row. Controls remain visible on narrow windows.
         var toolbar = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
@@ -107,60 +113,21 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         heading.Controls.Add(lblScanState);
         heading.Controls.Add(title);
 
-        // Adaptive tools: spacer | search | refresh — widths adjusted in AdjustToolbarForWidth
+        // Spacer | agent update | refresh
         var toolsPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 4,
+            ColumnCount = 3,
             RowCount = 1,
             BackColor = Color.Transparent,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
         toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230F));
-        toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155F));
+        toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190F));
         toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135F));
         toolsPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         toolsPanelRef = toolsPanel;
-
-        searchHost.Dock = DockStyle.Fill;
-        searchHost.Margin = new Padding(0, 4, 10, 4);
-        searchHost.Padding = new Padding(34, 1, 10, 1);
-        searchHost.MinimumSize = new Size(160, 0);
-        searchHost.BackColor = ThemeManager.BgCard;
-        searchHost.Paint -= SearchHost_Paint;
-        searchHost.Paint += SearchHost_Paint;
-
-        txtSearch.Dock = DockStyle.Fill;
-        txtSearch.Margin = Padding.Empty;
-        txtSearch.BorderStyle = BorderStyle.None;
-        txtSearch.Font = new Font("Segoe UI", 9.5F);
-        txtSearch.TextChanged += (_, _) =>
-        {
-            lblSearchPlaceholder.Visible = string.IsNullOrEmpty(txtSearch.Text);
-            ApplyGridFilter();
-        };
-
-        lblSearchIcon.Text = "⌕";
-        lblSearchIcon.Dock = DockStyle.Left;
-        lblSearchIcon.Width = 27;
-        lblSearchIcon.TextAlign = ContentAlignment.MiddleCenter;
-        lblSearchIcon.Font = new Font("Segoe UI", 17F, FontStyle.Regular);
-        lblSearchIcon.Cursor = Cursors.IBeam;
-        lblSearchIcon.Click += (_, _) => txtSearch.Focus();
-
-        lblSearchPlaceholder.Text = "Поиск по имени или IP...";
-        lblSearchPlaceholder.Dock = DockStyle.Fill;
-        lblSearchPlaceholder.TextAlign = ContentAlignment.MiddleLeft;
-        lblSearchPlaceholder.Font = new Font("Segoe UI", 9F);
-        lblSearchPlaceholder.Cursor = Cursors.IBeam;
-        lblSearchPlaceholder.Click += (_, _) => txtSearch.Focus();
-
-        searchHost.Controls.Clear();
-        searchHost.Controls.Add(txtSearch);
-        searchHost.Controls.Add(lblSearchPlaceholder);
-        searchHost.Controls.Add(lblSearchIcon);
 
         btnRefresh.Text = "↻  Обновить";
         btnRefresh.Dock = DockStyle.Fill;
@@ -170,7 +137,7 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         btnRefresh.UseVisualStyleBackColor = false;
         btnRefresh.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         btnRefresh.Cursor = Cursors.Hand;
-        btnRefresh.MinimumSize = new Size(120, 0);
+        btnRefresh.MinimumSize = new Size(42, 0);
         btnRefresh.Click += async (_, _) => await RefreshComputersStatusAsync();
 
         btnAgentUpdate.Text = "⇧  Обновить агенты";
@@ -184,27 +151,14 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         btnAgentUpdate.ForeColor = ThemeManager.TextPrimary;
         btnAgentUpdate.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
         btnAgentUpdate.Cursor = Cursors.Hand;
-        btnAgentUpdate.Click += (_, _) =>
-        {
-            var classroom = ConfigService.GetSelectedClassroom();
-            if (classroom == null || classroom.Computers.Count == 0)
-            {
-                MessageBox.Show(this, "В выбранном кабинете нет компьютеров.", "Обновление агентов",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            using var dialog = new AgentUpdateDialog(classroom.Computers);
-            dialog.ShowDialog(FindForm());
-        };
+        btnAgentUpdate.Click += async (_, _) => await CheckAgentUpdatesAsync();
 
         toolsPanel.Controls.Add(new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent }, 0, 0);
-        toolsPanel.Controls.Add(searchHost, 1, 0);
-        toolsPanel.Controls.Add(btnAgentUpdate, 2, 0);
-        toolsPanel.Controls.Add(btnRefresh, 3, 0);
+        toolsPanel.Controls.Add(btnAgentUpdate, 1, 0);
+        toolsPanel.Controls.Add(btnRefresh, 2, 0);
         toolbar.Controls.Add(heading, 0, 0);
         toolbar.Controls.Add(toolsPanel, 0, 1);
 
-        // Resize handler: shrink search column on narrow width
         root.SizeChanged += (_, _) => AdjustToolbarForWidth();
 
         // Stats cards — percent columns, last card has no right margin
@@ -233,7 +187,6 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         statsGrid.Controls.Add(CreateStatCard("НЕ В СЕТИ", "0", out lblOffline, out lblOfflineCaption, StatKind.Danger, isLast: true), 3, 0);
         statsPanel.Controls.Add(statsGrid);
 
-        // Основная карточка с таблицей.
         tableCard.Dock = DockStyle.Fill;
         tableCard.Padding = new Padding(16, 13, 16, 12);
         tableCard.Paint += (_, e) => PaintCard(tableCard, e.Graphics);
@@ -319,18 +272,6 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         root.Controls.Add(toolbar);
     }
 
-    private void SearchHost_Paint(object? sender, PaintEventArgs e)
-    {
-        if (sender is not Control host || host.Width <= 1 || host.Height <= 1)
-            return;
-
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var pen = new Pen(ThemeManager.BorderSubtle);
-        e.Graphics.DrawRectangle(pen, 0, 0, host.Width - 1, host.Height - 1);
-    }
-
-    private enum StatKind { Neutral, Success, Info, Danger }
-
     private Control CreateStatCard(string caption, string value, out Label valueLabel, out Label captionLabel, StatKind kind, bool isLast = false)
     {
         var card = new Panel
@@ -378,29 +319,25 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
     {
         if (toolsPanelRef == null || root.Width <= 0) return;
 
-        // Keep update and refresh actions visible while adapting the search width.
         int available = root.ClientSize.Width - Padding.Horizontal;
-        if (available < 620)
+        if (available < 500)
         {
-            toolsPanelRef.ColumnStyles[1].Width = Math.Max(120, available - 330);
+            toolsPanelRef.ColumnStyles[1].Width = 42;
             toolsPanelRef.ColumnStyles[2].Width = 42;
-            toolsPanelRef.ColumnStyles[3].Width = 42;
             btnAgentUpdate.Text = "⇧";
             btnRefresh.Text = "↻";
         }
-        else if (available < 780)
+        else if (available < 680)
         {
-            toolsPanelRef.ColumnStyles[1].Width = 175;
-            toolsPanelRef.ColumnStyles[2].Width = 42;
-            toolsPanelRef.ColumnStyles[3].Width = 125;
+            toolsPanelRef.ColumnStyles[1].Width = 42;
+            toolsPanelRef.ColumnStyles[2].Width = 125;
             btnAgentUpdate.Text = "⇧";
             btnRefresh.Text = "↻  Обновить";
         }
         else
         {
-            toolsPanelRef.ColumnStyles[1].Width = 230;
-            toolsPanelRef.ColumnStyles[2].Width = 155;
-            toolsPanelRef.ColumnStyles[3].Width = 135;
+            toolsPanelRef.ColumnStyles[1].Width = 190;
+            toolsPanelRef.ColumnStyles[2].Width = 135;
             btnAgentUpdate.Text = "⇧  Обновить агенты";
             btnRefresh.Text = "↻  Обновить";
         }
@@ -413,6 +350,8 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         StatKind.Danger => ThemeManager.AccentRed,
         _ => ThemeManager.TextSecondary,
     };
+
+    private enum StatKind { Neutral, Success, Info, Danger }
 
     private void ConfigureGrid()
     {
@@ -448,7 +387,6 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
 
     public void ApplyTheme()
     {
-        // Непрозрачный фон обязателен: Transparent → Graphics.Clear → чёрные углы у карточек
         BackColor = ThemeManager.BgMain;
         root.BackColor = ThemeManager.BgMain;
         statsPanel.BackColor = ThemeManager.BgMain;
@@ -490,25 +428,18 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         lblScanState.ForeColor = ThemeManager.TextSecondary;
         lblSelected.ForeColor = ThemeManager.TextSecondary;
 
-        searchHost.BackColor = ThemeManager.BgInput;
-        searchHost.Invalidate();
-        txtSearch.BackColor = ThemeManager.BgInput;
-        txtSearch.ForeColor = ThemeManager.TextPrimary;
-        txtSearch.BorderStyle = BorderStyle.None;
-        lblSearchPlaceholder.ForeColor = ThemeManager.TextMuted;
-        lblSearchPlaceholder.BackColor = ThemeManager.BgInput;
-        lblSearchIcon.ForeColor = ThemeManager.TextSecondary;
-        lblSearchIcon.BackColor = ThemeManager.BgInput;
-        lblSearchPlaceholder.Visible = string.IsNullOrEmpty(txtSearch.Text);
         cmbFilter.BackColor = ThemeManager.BgInput;
         cmbFilter.ForeColor = ThemeManager.TextPrimary;
 
         ThemeManager.StyleButton(btnRefresh, ThemeManager.AccentBlue, Color.White);
         ThemeManager.StyleButton(btnLock, ThemeManager.AccentRed, Color.White);
         ThemeManager.StyleButton(btnUnlock, ThemeManager.AccentGreen, Color.White);
+        btnAgentUpdate.BackColor = ThemeManager.BgCard;
+        btnAgentUpdate.ForeColor = ThemeManager.TextPrimary;
+        btnAgentUpdate.FlatAppearance.BorderColor = ThemeManager.BorderSubtle;
+        btnAgentUpdate.FlatAppearance.MouseOverBackColor = ThemeManager.BgHover;
 
         ThemeManager.StyleDataGridView(grid);
-        // Keep header slightly distinct from card
         grid.ColumnHeadersDefaultCellStyle.BackColor = ThemeManager.BgHeader;
         grid.ColumnHeadersDefaultCellStyle.ForeColor = ThemeManager.TextSecondary;
     }
@@ -604,6 +535,105 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         }
     }
 
+    private async Task CheckAgentUpdatesAsync()
+    {
+        if (isCheckingAgentUpdates || isScanning || isRunningAction)
+            return;
+
+        var classroom = ConfigService.GetSelectedClassroom();
+        if (classroom == null || classroom.Computers.Count == 0)
+        {
+            MessageBox.Show(this, "В выбранном кабинете нет компьютеров.", "Обновление агентов",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var confirm = MessageBox.Show(this,
+            $"Отправить запрос на проверку обновлений всем компьютерам кабинета ({classroom.Computers.Count})?\n\n" +
+            "Запросы будут отправляться по очереди с интервалом 1–2 секунды. Если будет найдена новая версия, агент автоматически скачает и установит её.",
+            "Подтверждение проверки",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (confirm != DialogResult.Yes)
+            return;
+
+        isCheckingAgentUpdates = true;
+        btnAgentUpdate.Enabled = false;
+        btnAgentUpdate.Text = "Проверка…";
+        int accepted = 0;
+        int failed = 0;
+
+        try
+        {
+            for (int i = 0; i < classroom.Computers.Count; i++)
+            {
+                var pc = classroom.Computers[i];
+                string target = string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.HostName : pc.IpAddress;
+                lblScanState.Text = $"Проверка обновлений: {i + 1} из {classroom.Computers.Count} · {pc.DisplayName}";
+
+                try
+                {
+                    var result = await AgentHttpClient.SendCommandAsync(target, "Agent.CheckForUpdate");
+                    if (!result.Ok && result.Message.Contains("Неизвестная команда", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Совместимость со старыми версиями агента, которые поддерживают Agent.Update.
+                        var manifest = await ReadLatestManifestAsync();
+                        if (manifest is null || !manifest.Enabled ||
+                            !Version.TryParse(manifest.Version, out _) ||
+                            string.IsNullOrWhiteSpace(manifest.DownloadUrl) ||
+                            string.IsNullOrWhiteSpace(manifest.Sha256))
+                        {
+                            failed++;
+                            continue;
+                        }
+
+                        var parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                        {
+                            ["version"] = manifest.Version,
+                            ["downloadUrl"] = manifest.DownloadUrl,
+                            ["sha256"] = manifest.Sha256
+                        };
+                        result = await AgentHttpClient.SendCommandWithParametersAsync(target, "Agent.Update", parameters);
+                    }
+
+                    if (result.Ok) accepted++;
+                    else failed++;
+                }
+                catch
+                {
+                    failed++;
+                }
+
+                if (i < classroom.Computers.Count - 1)
+                    await Task.Delay(Random.Shared.Next(1000, 2001));
+            }
+
+            lblScanState.Text = $"Проверка обновлений завершена · принято {accepted} из {classroom.Computers.Count}";
+            MessageBox.Show(this,
+                $"Запросы отправлены. Принято агентами: {accepted}. Ошибок: {failed}.\n\n" +
+                "Установка обновлений (если они доступны) выполняется агентами самостоятельно.",
+                "Проверка обновлений завершена",
+                MessageBoxButtons.OK,
+                failed == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            isCheckingAgentUpdates = false;
+            btnAgentUpdate.Enabled = true;
+            AdjustToolbarForWidth();
+        }
+    }
+
+    private static async Task<LatestAgentManifest?> ReadLatestManifestAsync()
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        using var response = await http.GetAsync(
+            "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/feature/automatic-updates/updates/agent/latest.json");
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync();
+        return await JsonSerializer.DeserializeAsync<LatestAgentManifest>(
+            stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+    }
+
     private void SetStats(int total, int online, int agent, int offline)
     {
         lblTotal.Text = total.ToString();
@@ -626,18 +656,13 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
 
     private void ApplyGridFilter()
     {
-        string query = txtSearch.Text.Trim();
         string filter = cmbFilter.SelectedItem?.ToString() ?? "Все компьютеры";
 
         foreach (DataGridViewRow row in grid.Rows)
         {
-            string name = Convert.ToString(row.Cells["colName"].Value) ?? "";
-            string ip = Convert.ToString(row.Cells["colIp"].Value) ?? "";
             string status = Convert.ToString(row.Cells["colStatus"].Value) ?? "";
             string agent = Convert.ToString(row.Cells["colAgent"].Value) ?? "";
 
-            bool matchesSearch = query.Length == 0 || name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || ip.Contains(query, StringComparison.OrdinalIgnoreCase);
             bool matchesFilter = filter switch
             {
                 "В сети" => status.StartsWith("● В сети", StringComparison.OrdinalIgnoreCase),
@@ -646,10 +671,9 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
                 "Агент недоступен" => !agent.Contains("Доступен", StringComparison.OrdinalIgnoreCase),
                 _ => true,
             };
-            row.Visible = matchesSearch && matchesFilter;
+            row.Visible = matchesFilter;
         }
 
-        // После смены кабинета/поиска возвращаем таблицу к началу списка.
         if (grid.Rows.Count > 0)
         {
             for (int i = 0; i < grid.Rows.Count; i++)
@@ -668,7 +692,7 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         if (grid.CurrentRow?.Tag is ComputerEntry pc)
         {
             lblSelected.Text = $"Выбран: {pc.DisplayName}  ·  {pc.IpAddress}";
-            bool canRun = !isScanning && !isRunningAction;
+            bool canRun = !isScanning && !isRunningAction && !isCheckingAgentUpdates;
             btnLock.Enabled = canRun;
             btnUnlock.Enabled = canRun;
         }
@@ -682,7 +706,7 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
 
     private async Task RunQuickActionOnSelectedAsync(bool lockPersonalization)
     {
-        if (isRunningAction || isScanning || grid.CurrentRow?.Tag is not ComputerEntry pc)
+        if (isRunningAction || isScanning || isCheckingAgentUpdates || grid.CurrentRow?.Tag is not ComputerEntry pc)
             return;
 
         string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
