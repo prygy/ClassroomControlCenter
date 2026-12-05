@@ -548,7 +548,24 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
             return;
         }
 
-        // Запускаем сразу по нажатию: каждый следующий ПК получает команду через 1–2 секунды.
+        // Используем уже загруженные на странице версии: отправляем запрос только агентам,
+        // для которых отображается доступное обновление.
+        var outdatedComputers = grid.Rows
+            .Cast<DataGridViewRow>()
+            .Where(row => row.Tag is ComputerEntry &&
+                (Convert.ToString(row.Cells["colAgent"].Value) ?? "")
+                    .Contains("обновить до", StringComparison.OrdinalIgnoreCase))
+            .Select(row => (ComputerEntry)row.Tag!)
+            .ToList();
+
+        if (outdatedComputers.Count == 0)
+        {
+            MessageBox.Show(this,
+                "По данным текущей страницы обновление ни одному доступному агенту не требуется. Сначала обновите состояние компьютеров.",
+                "Обновление агентов", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
         isCheckingAgentUpdates = true;
         btnAgentUpdate.Enabled = false;
         btnAgentUpdate.Text = "Проверка…";
@@ -557,18 +574,17 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
 
         try
         {
-            for (int i = 0; i < classroom.Computers.Count; i++)
+            for (int i = 0; i < outdatedComputers.Count; i++)
             {
-                var pc = classroom.Computers[i];
+                var pc = outdatedComputers[i];
                 string target = string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.HostName : pc.IpAddress;
-                lblScanState.Text = $"Проверка обновлений: {i + 1} из {classroom.Computers.Count} · {pc.DisplayName}";
+                lblScanState.Text = $"Проверка обновлений: {i + 1} из {outdatedComputers.Count} · {pc.DisplayName}";
 
                 try
                 {
                     var result = await AgentHttpClient.SendCommandAsync(target, "Agent.CheckForUpdate");
                     if (!result.Ok && result.Message.Contains("Неизвестная команда", StringComparison.OrdinalIgnoreCase))
                     {
-                        // Совместимость со старыми версиями агента, которые поддерживают Agent.Update.
                         var manifest = await ReadLatestManifestAsync();
                         if (manifest is null || !manifest.Enabled ||
                             !Version.TryParse(manifest.Version, out _) ||
@@ -596,14 +612,13 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
                     failed++;
                 }
 
-                if (i < classroom.Computers.Count - 1)
+                if (i < outdatedComputers.Count - 1)
                     await Task.Delay(Random.Shared.Next(1000, 2001));
             }
 
-            lblScanState.Text = $"Проверка обновлений завершена · принято {accepted} из {classroom.Computers.Count}";
+            lblScanState.Text = $"Проверка обновлений завершена · обработано {outdatedComputers.Count} устаревших агентов";
             MessageBox.Show(this,
-                $"Запросы отправлены. Принято агентами: {accepted}. Ошибок: {failed}.\n\n" +
-                "Установка обновлений (если они доступны) выполняется агентами самостоятельно.",
+                $"Запросы отправлены только агентам с устаревшей версией.\nУстаревших: {outdatedComputers.Count}. Принято: {accepted}. Ошибок: {failed}.",
                 "Проверка обновлений завершена",
                 MessageBoxButtons.OK,
                 failed == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
