@@ -262,7 +262,7 @@ public sealed class InitialSetupWizardForm : Form
         if (octets.Length != 3 || octets.Any(x =>
             !byte.TryParse(x, out _)))
         {
-            MessageBox.Show("Префикс IPv4 должен иметь вид 192.168.1.",
+            MessageBox.Show("Укажите первые три октета IPv4 через точку, например 192.168.0. или 192.168.1.",
                 "Проверка IP", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
