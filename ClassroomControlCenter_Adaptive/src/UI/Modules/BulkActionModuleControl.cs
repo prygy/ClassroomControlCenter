@@ -119,7 +119,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         cardComputers = CreateCard(new Padding(16));
         cardComputers.Margin = new Padding(0, 0, 8, 0);
 
-        var computerHeader = new Panel { Dock = DockStyle.Top, Height = 105, BackColor = Color.Transparent };
+        var computerHeader = new Panel { Dock = DockStyle.Top, Height = 108, BackColor = Color.Transparent };
         var lblComputerTitle = new Label
         {
             Text = "КОМПЬЮТЕРЫ КАБИНЕТА",
@@ -147,11 +147,15 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         selectionButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
         selectionButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
 
-        btnSelectAll = CreateButton("Выбрать все", Color.Empty, Color.Empty);
-        btnSelectAll.Margin = new Padding(0, 0, 5, 0);
+        btnSelectAll = CreateButton("✓  Выбрать все", Color.Empty, Color.Empty);
+        btnSelectAll.Height = 30;
+        btnSelectAll.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        btnSelectAll.Margin = new Padding(2, 1, 1, 1);
         btnSelectAll.Click += (_, _) => SetAllChecked(true);
         btnClear = CreateButton("Снять выбор", Color.Empty, Color.Empty);
-        btnClear.Margin = new Padding(5, 0, 0, 0);
+        btnClear.Height = 30;
+        btnClear.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        btnClear.Margin = new Padding(1, 1, 2, 1);
         btnClear.Click += (_, _) => SetAllChecked(false);
         selectionButtons.Controls.Add(btnSelectAll, 0, 0);
         selectionButtons.Controls.Add(btnClear, 1, 0);
@@ -653,7 +657,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         txtLog.ForeColor = ThemeManager.TextPrimary;
 
         ThemeManager.StyleButton(btnSelectAll, ThemeManager.SelectBg, ThemeManager.AccentBlue);
-        ThemeManager.StyleButton(btnClear, ThemeManager.BgMain, ThemeManager.TextSecondary);
+        ThemeManager.StyleButton(btnClear, ThemeManager.BgCard, ThemeManager.TextSecondary);
         ThemeManager.StyleButton(btnPrimary, ThemeManager.AccentRed, Color.White);
         ThemeManager.StyleButton(btnSecondary, ThemeManager.AccentGreen, Color.White);
         lblComputerCount.ForeColor = ThemeManager.AccentBlue;
