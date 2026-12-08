@@ -8,7 +8,7 @@ public sealed class PersonalizationModuleControl : BulkActionModuleControl
             "Персонализация ПК",
             "Блокировка смены обоев, тем оформления и параметров рабочего стола",
             "УПРАВЛЕНИЕ ПЕРСОНАЛИЗАЦИЕЙ",
-            "Отправляет команды Personalization.Block / Unblock агенту ClassroomAgent по HTTP (порт 5051).",
+            "Применяет настройки персонализации к выбранным компьютерам.",
             "Заблокировать",
             "Разблокировать")
     {
