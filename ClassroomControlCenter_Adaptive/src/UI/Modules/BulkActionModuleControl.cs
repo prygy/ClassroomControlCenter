@@ -21,7 +21,6 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     private Label lblActionHint = null!;
     private Label lblProgress = null!;
     private Label lblModuleStatus = null!;
-    private TextBox txtSearch = null!;
     private DataGridView gridComputers = null!;
     private bool _refreshingComputerList;
     private Button btnSelectAll = null!;
@@ -120,7 +119,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         cardComputers = CreateCard(new Padding(16));
         cardComputers.Margin = new Padding(0, 0, 8, 0);
 
-        var computerHeader = new Panel { Dock = DockStyle.Top, Height = 142, BackColor = Color.Transparent };
+        var computerHeader = new Panel { Dock = DockStyle.Top, Height = 105, BackColor = Color.Transparent };
         var lblComputerTitle = new Label
         {
             Text = "КОМПЬЮТЕРЫ КАБИНЕТА",
@@ -135,17 +134,6 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             Location = new Point(0, 25),
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
         };
-
-        txtSearch = new TextBox
-        {
-            PlaceholderText = "Поиск по имени или IP-адресу...",
-            BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Segoe UI", 9F),
-            Location = new Point(0, 53),
-            Height = 30,
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-        };
-        txtSearch.TextChanged += (_, _) => RefreshComputerList();
 
         var selectionButtons = new TableLayoutPanel
         {
@@ -170,13 +158,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
         computerHeader.Controls.Add(lblComputerTitle);
         computerHeader.Controls.Add(lblComputerCount);
-        computerHeader.Controls.Add(txtSearch);
         computerHeader.Controls.Add(selectionButtons);
-        computerHeader.Resize += (_, _) =>
-        {
-            txtSearch.Width = Math.Max(100, computerHeader.ClientSize.Width);
-        };
-
         gridComputers = new DataGridView
         {
             Dock = DockStyle.Fill,
@@ -365,7 +347,6 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     private bool CanUpdateStatusUi =>
         !IsDisposed && !Disposing && IsHandleCreated &&
         gridComputers != null && !gridComputers.IsDisposed &&
-        txtSearch != null && !txtSearch.IsDisposed &&
         lblModuleStatus != null && !lblModuleStatus.IsDisposed;
 
     private async Task RefreshModuleStatusAsync()
@@ -585,15 +566,11 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         // Асинхронная проверка может завершиться уже после закрытия вкладки/формы.
         // Не обращаемся к WinForms-контролам, которые начали освобождаться.
         if (!CanUpdateStatusUi) return;
-        string filter = txtSearch.Text.Trim();
         _refreshingComputerList = true;
         gridComputers.SuspendLayout();
         gridComputers.Rows.Clear();
         foreach (var pc in _allComputers)
         {
-            string searchable = $"{pc.DisplayName} {pc.HostName} {pc.IpAddress}";
-            if (!string.IsNullOrWhiteSpace(filter) && searchable.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
-                continue;
             string key = GetComputerKey(pc);
             string status = _computerStatuses.TryGetValue(key, out var currentStatus) ? currentStatus : "ПРОВЕРКА…";
             int index = ShowComputerStatusColumn
@@ -672,8 +649,6 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         gridComputers.DefaultCellStyle.SelectionBackColor = ThemeManager.SelectBg;
         gridComputers.DefaultCellStyle.SelectionForeColor = ThemeManager.TextPrimary;
         gridComputers.AlternatingRowsDefaultCellStyle.BackColor = ThemeManager.BgCard;
-        txtSearch.BackColor = ThemeManager.BgInput;
-        txtSearch.ForeColor = ThemeManager.TextPrimary;
         txtLog.BackColor = ThemeManager.BgInput;
         txtLog.ForeColor = ThemeManager.TextPrimary;
 
