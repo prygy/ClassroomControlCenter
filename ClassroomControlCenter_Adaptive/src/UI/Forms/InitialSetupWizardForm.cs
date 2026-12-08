@@ -316,7 +316,10 @@ public sealed class InitialSetupWizardForm : Form
     }
     private static int NextFreeOctet(HashSet<int> usedOctets)
     {
-        for (int octet = 21; octet <= 254; octet++)
+        int start = Math.Max(21, usedOctets.DefaultIfEmpty(20).Max() + 1);
+        for (int octet = start; octet <= 254; octet++)
+            if (!usedOctets.Contains(octet)) return octet;
+        for (int octet = 21; octet < start && octet <= 254; octet++)
             if (!usedOctets.Contains(octet)) return octet;
         return -1;
     }
