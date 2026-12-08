@@ -198,7 +198,7 @@ public partial class Form1 : Form
         AddNavButton("applocker", "▣", "Блокировка программ");
         AddNavButton("server_folders", "▤", "Папки на сервере");
         AddNavButton("scheduler", "◷", "Планировщик");
-        AddNavButton("experimental", "⚗", "Экспериментальные функции");
+        AddNavButton("experimental", "⚗", "Экспериментальные");
 
         var separator = new Panel
         {
@@ -209,7 +209,7 @@ public partial class Form1 : Form
             Tag = "separator"
         };
         pnlNavigation.Controls.Add(separator);
-        AddNavButton("settings", "⚙", "Настройка кабинета");
+        AddNavButton("settings", "⚙", "Настройки кабинета");
 
         pnlNavigation.SizeChanged += (_, _) => ResizeNavigationButtons();
     }
