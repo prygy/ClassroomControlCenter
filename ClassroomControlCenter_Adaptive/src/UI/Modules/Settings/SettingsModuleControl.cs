@@ -23,7 +23,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
 
         private DataGridView dgvRoomComputers;
         private Panel pnlCompBottom;
-        private Button btnResetDefault204;
         private Button btnAddPc;
         private Button btnRemovePc;
 
@@ -119,14 +118,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
                         MessageBoxIcon.Warning) != DialogResult.Yes)
                     return;
 
-                CommitCurrentComputersGrid();
-                ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
-                if (ConfigService.GetSelectedClassroom() is ClassroomConfig wizardRoom)
-                {
-                    wizardRoom.ServerPath = txtServerRoot.Text.Trim();
-                    wizardRoom.ServerFolderName = string.Empty;
-                }
-                ConfigService.Save();
                 int selectedIndex = lstClassrooms.SelectedIndex;
                 var selectedRoom = ConfigService.GetSelectedClassroom();
                 string currentPath = selectedRoom == null ? txtServerRoot.Text.Trim() : GetClassroomPath(selectedRoom);
@@ -382,55 +373,19 @@ public class SettingsModuleControl : UserControl, IAdminModule
 
             btnAddPc = ThemeManager.CreateActionButton("+ ПК", new Point(0, 6), new Size(70, 28));
             btnAddPc.Visible = true;
-            btnAddPc.Click += (s, e) =>
-            {
-                if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
-                CommitCurrentComputersGrid();
-                int nextNum = c.Computers.Count + 1;
-                string numStr = nextNum.ToString("D2");
-                c.Computers.Add(new ComputerEntry
-                {
-                    DisplayName = $"Student{numStr}",
-                    HostName = $"Student{numStr}",
-                    IpAddress = $"192.168.1.{20 + nextNum}"
-                });
-                RefreshComputersGrid(c);
-            };
+            btnAddPc.Click += (s, e) => AddComputerRowToGrid();
             pnlCompBottom.Controls.Add(btnAddPc);
 
             btnRemovePc = ThemeManager.CreateActionButton("Удалить", new Point(76, 6), new Size(80, 28));
             btnRemovePc.Visible = true;
             btnRemovePc.Click += (s, e) =>
             {
-                if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
-                if (dgvRoomComputers.CurrentRow == null) return;
-                CommitCurrentComputersGrid();
-                int idx = dgvRoomComputers.CurrentRow.Index;
-                if (idx >= 0 && idx < c.Computers.Count)
-                {
-                    c.Computers.RemoveAt(idx);
-                    RefreshComputersGrid(c);
-                }
+                if (dgvRoomComputers.CurrentRow == null || dgvRoomComputers.CurrentRow.IsNewRow) return;
+                int index = dgvRoomComputers.CurrentRow.Index;
+                dgvRoomComputers.Rows.RemoveAt(index);
+                RenumberComputerRows();
             };
             pnlCompBottom.Controls.Add(btnRemovePc);
-
-            btnResetDefault204 = ThemeManager.CreateActionButton("↺ Стандартные для кабинета", Point.Empty, new Size(195, 28));
-            btnResetDefault204.Dock = DockStyle.Right;
-            btnResetDefault204.Click += (s, e) =>
-            {
-                if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
-                if (MessageBox.Show(
-                    "Заменить текущий список компьютеров стандартными значениями? Все вручную заданные имена и IP-адреса этого кабинета будут потеряны.",
-                    "Сброс списка компьютеров",
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Warning) != DialogResult.Yes)
-                    return;
-
-                string code = c.Name.Contains("204") ? "204" : (c.Name.Contains("219") ? "219" : "519");
-                c.Computers = ConfigService.GenerateDefaultComputers(code, c.Computers?.Count > 0 ? c.Computers.Count : 15);
-                RefreshComputersGrid(c);
-            };
-            pnlCompBottom.Controls.Add(btnResetDefault204);
 
             dgvRoomComputers = new DataGridView
             {
@@ -459,7 +414,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
             var colIp = new DataGridViewTextBoxColumn { Name = "colIp", HeaderText = "IP-адрес", FillWeight = 34 };
 
             dgvRoomComputers.Columns.AddRange(colNum, colDisp, colHost, colIp);
-            dgvRoomComputers.CellEndEdit += (s, e) => CommitCurrentComputersGrid();
 
             page.Controls.Add(dgvRoomComputers);
             page.Controls.Add(pnlCompBottom);
@@ -523,7 +477,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
         {
             try
             {
-                CommitCurrentComputersGrid();
                 if (txtServerRoot != null && !string.IsNullOrWhiteSpace(txtServerRoot.Text))
                     ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
                 if (ConfigService.GetSelectedClassroom() is ClassroomConfig currentRoom)
@@ -582,7 +535,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
 
             ThemeManager.StyleButton(btnAddPc, ThemeManager.AccentGreen, Color.White);
             ThemeManager.StyleButton(btnRemovePc, ThemeManager.AccentRed, Color.White);
-            ThemeManager.StyleButton(btnResetDefault204, ThemeManager.SelectBg, ThemeManager.AccentBlue);
 
             ThemeManager.StyleButton(btnAddGroup, ThemeManager.AccentGreen, Color.White);
             ThemeManager.StyleButton(btnRemoveGroup, ThemeManager.AccentRed, Color.White);
@@ -660,6 +612,64 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 var pc = c.Computers[i];
                 dgvRoomComputers.Rows.Add(i + 1, pc.DisplayName, pc.HostName, pc.IpAddress);
             }
+        }
+
+        private void AddComputerRowToGrid()
+        {
+            if (dgvRoomComputers == null) return;
+
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var usedOctets = new HashSet<int>();
+            string prefix = "192.168.1.";
+
+            foreach (DataGridViewRow row in dgvRoomComputers.Rows)
+            {
+                string display = row.Cells["colDisplay"].Value?.ToString()?.Trim() ?? "";
+                string host = row.Cells["colHost"].Value?.ToString()?.Trim() ?? "";
+                string ip = row.Cells["colIp"].Value?.ToString()?.Trim() ?? "";
+                if (!string.IsNullOrWhiteSpace(display)) usedNames.Add(display);
+                if (!string.IsNullOrWhiteSpace(host)) usedNames.Add(host);
+                var parts = ip.Split('.');
+                if (parts.Length == 4)
+                {
+                    prefix = string.Join(".", parts.Take(3)) + ".";
+                    if (int.TryParse(parts[3], out int octet)) usedOctets.Add(octet);
+                }
+            }
+
+            int nextNumber = 1;
+            foreach (string name in usedNames)
+                if (name.StartsWith("Student", StringComparison.OrdinalIgnoreCase) &&
+                    int.TryParse(name.Substring(7), out int parsed))
+                    nextNumber = Math.Max(nextNumber, parsed + 1);
+
+            string newName;
+            do { newName = $"Student{nextNumber++:D2}"; } while (usedNames.Contains(newName));
+
+            int nextOctet = usedOctets.DefaultIfEmpty(20).Max() + 1;
+            if (nextOctet > 254)
+            {
+                nextOctet = Enumerable.Range(21, 234).FirstOrDefault(value => !usedOctets.Contains(value));
+                if (nextOctet == 0)
+                {
+                    MessageBox.Show("В выбранной подсети нет свободных IP-адресов.",
+                        "Добавление компьютера", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+
+            int rowIndex = dgvRoomComputers.Rows.Add(dgvRoomComputers.Rows.Count + 1, newName, newName, prefix + nextOctet);
+            dgvRoomComputers.ClearSelection();
+            dgvRoomComputers.Rows[rowIndex].Selected = true;
+            RenumberComputerRows();
+        }
+
+        private void RenumberComputerRows()
+        {
+            for (int i = 0; i < dgvRoomComputers.Rows.Count; i++)
+                dgvRoomComputers.Rows[i].Cells["colNum"].Value = i + 1;
+
+            tabComputers.Text = $"🖥️ Компьютеры ({dgvRoomComputers.Rows.Count} ПК)";
         }
 
         private void CommitCurrentComputersGrid()
