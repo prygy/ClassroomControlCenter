@@ -131,6 +131,11 @@ public class SettingsModuleControl : UserControl, IAdminModule
             {
                 CommitCurrentComputersGrid();
                 ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                if (ConfigService.GetSelectedClassroom() is ClassroomConfig exportRoom)
+                {
+                    exportRoom.ServerPath = txtServerRoot.Text.Trim();
+                    exportRoom.ServerFolderName = string.Empty;
+                }
                 using var dialog = new SaveFileDialog
                 {
                     Title = "Экспорт конфигурации CCC",
@@ -655,15 +660,18 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 string host = row.Cells["colHost"].Value?.ToString()?.Trim() ?? "";
                 string ip = row.Cells["colIp"].Value?.ToString()?.Trim() ?? "";
 
-                if (string.IsNullOrWhiteSpace(display) && string.IsNullOrWhiteSpace(host) && string.IsNullOrWhiteSpace(ip))
-                    continue;
-
-                updated.Add(new ComputerEntry
+                int number = updated.Count + 1;
+                string fallbackName = $"Student{number:D2}";
+                if (string.IsNullOrWhiteSpace(host)) host = fallbackName;
+                if (string.IsNullOrWhiteSpace(display)) display = host;
+                if (string.IsNullOrWhiteSpace(ip))
                 {
-                    DisplayName = string.IsNullOrWhiteSpace(display) ? host : display,
-                    HostName = host,
-                    IpAddress = ip
-                });
+                    string firstIp = c.Computers.FirstOrDefault()?.IpAddress ?? "192.168.1.21";
+                    string[] octets = firstIp.Split('.');
+                    string prefix = octets.Length == 4 ? string.Join(".", octets.Take(3)) + "." : "192.168.1.";
+                    ip = prefix + (20 + number);
+                }
+                updated.Add(new ComputerEntry { DisplayName = display, HostName = host, IpAddress = ip });
             }
             c.Computers = updated;
         }

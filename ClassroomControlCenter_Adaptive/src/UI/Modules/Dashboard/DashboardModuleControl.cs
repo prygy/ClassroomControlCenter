@@ -226,7 +226,7 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         actionBar.Padding = new Padding(0, 10, 0, 0);
         actionBar.BackColor = Color.Transparent;
 
-        lblSelected.Text = "Выберите компьютер, чтобы выполнить быстрое действие";
+        lblSelected.Text = "Выберите компьютер для просмотра состояния";
         lblSelected.Dock = DockStyle.Fill;
         lblSelected.TextAlign = ContentAlignment.MiddleLeft;
         lblSelected.Font = new Font("Segoe UI", 8.5F);

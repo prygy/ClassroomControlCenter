@@ -52,7 +52,7 @@ public sealed class InitialSetupWizardForm : Form
         };
         var subtitle = new Label
         {
-            Text = "Укажите сеть, количество ученических ПК и существующую папку работ",
+            Text = "Укажите сеть, 15 ученических ПК и полный путь к папке кабинета",
             Font = new Font("Segoe UI", 9F),
             ForeColor = ThemeManager.TextSecondary,
             Location = new Point(2, 36),
