@@ -80,8 +80,7 @@ public sealed class InitialSetupWizardForm : Form
         {
             Minimum = 1,
             Maximum = 200,
-            Value = Math.Max(1, Math.Min(200,
-                existingClassroom?.Computers?.Count > 0 ? existingClassroom.Computers.Count : 15)),
+            Value = 15,
             Dock = DockStyle.Top,
             Font = new Font("Segoe UI", 10F)
         };
@@ -97,13 +96,6 @@ public sealed class InitialSetupWizardForm : Form
                 ? Path.Combine(serverRootPath ?? @"\\Server\группы", existingClassroom.ServerFolderName)
                 : serverRootPath ?? @"\\Server\группы\Группы_резидентов_204";
         txtIpPrefix.Text = DetectActiveIpv4Prefix();
-
-        if (existingClassroom?.Computers?.FirstOrDefault()?.IpAddress is string firstIp)
-        {
-            var parts = firstIp.Split('.');
-            if (parts.Length == 4)
-                txtIpPrefix.Text = string.Join(".", parts.Take(3)) + ".";
-        }
 
         dgvComputers = new DataGridView
         {
@@ -137,15 +129,8 @@ public sealed class InitialSetupWizardForm : Form
         dgvComputers.ColumnHeadersDefaultCellStyle.BackColor = ThemeManager.BgCard;
         dgvComputers.ColumnHeadersDefaultCellStyle.ForeColor = ThemeManager.TextPrimary;
 
-        if (existingClassroom?.Computers?.Count > 0)
-        {
-            foreach (var pc in existingClassroom.Computers)
-            {
-                string last = pc.IpAddress?.Split('.').LastOrDefault() ?? "";
-                dgvComputers.Rows.Add(pc.DisplayName, pc.HostName, last);
-            }
-        }
-        NormalizeExistingRows();
+        // Каждый запуск мастера начинает список заново со стандартных Student01, Student02...
+        // Текущие имена и IP кабинета намеренно не подхватываются.
         ResizeComputerRows((int)numComputerCount.Value);
         numComputerCount.ValueChanged += (_, _) => ResizeComputerRows((int)numComputerCount.Value);
 
