@@ -5,6 +5,7 @@ public sealed class InitialSetupWizardForm : Form
     private readonly int _existingIndex;
     private readonly ClassroomConfig? _existingClassroom;
     private readonly TextBox txtRoomName;
+    private readonly NumericUpDown numComputerCount;
     private readonly TextBox txtIpPrefix;
     private readonly TextBox txtServerPath;
     private readonly DataGridView dgvComputers;
@@ -52,7 +53,7 @@ public sealed class InitialSetupWizardForm : Form
         };
         var subtitle = new Label
         {
-            Text = "Укажите сеть, 15 ученических ПК и полный путь к папке кабинета",
+            Text = "Укажите сеть, количество ученических ПК и полный путь к папке кабинета",
             Font = new Font("Segoe UI", 9F),
             ForeColor = ThemeManager.TextSecondary,
             Location = new Point(2, 36),
@@ -75,16 +76,16 @@ public sealed class InitialSetupWizardForm : Form
         fields.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
 
         txtRoomName = AddField(fields, "Название кабинета", 0, 0);
-        var fixedCount = new Label
+        numComputerCount = new NumericUpDown
         {
-            Text = "15 компьютеров",
+            Minimum = 1,
+            Maximum = 200,
+            Value = Math.Max(1, Math.Min(200,
+                existingClassroom?.Computers?.Count > 0 ? existingClassroom.Computers.Count : 15)),
             Dock = DockStyle.Top,
-            Height = 26,
-            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
-            ForeColor = ThemeManager.TextPrimary,
-            TextAlign = ContentAlignment.MiddleLeft
+            Font = new Font("Segoe UI", 10F)
         };
-        fields.Controls.Add(CreateFieldPanel("Количество ученических ПК", fixedCount), 1, 0);
+        fields.Controls.Add(CreateFieldPanel("Количество ученических ПК", numComputerCount), 1, 0);
 
         txtIpPrefix = AddField(fields, "Префикс IPv4 (можно изменить)", 2, 0);
         txtServerPath = AddField(fields, "Полный путь к папке кабинета (внутри папки дней недели)", 0, 1, 3);
@@ -144,7 +145,8 @@ public sealed class InitialSetupWizardForm : Form
                 dgvComputers.Rows.Add(pc.DisplayName, pc.HostName, last);
             }
         }
-        ResizeComputerRows(15);
+        ResizeComputerRows((int)numComputerCount.Value);
+        numComputerCount.ValueChanged += (_, _) => ResizeComputerRows((int)numComputerCount.Value);
 
         var footer = new FlowLayoutPanel
         {
@@ -266,6 +268,11 @@ public sealed class InitialSetupWizardForm : Form
         }
 
         dgvComputers.EndEdit();
+        if (dgvComputers.Rows.Count != (int)numComputerCount.Value)
+        {
+            ResizeComputerRows((int)numComputerCount.Value);
+            dgvComputers.EndEdit();
+        }
         var computers = new List<ComputerEntry>();
         var usedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var usedIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

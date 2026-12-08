@@ -325,7 +325,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 Font = new Font("Segoe UI", 9F, FontStyle.Bold)
             };
 
-            tabComputers = new TabPage("🖥️ Компьютеры (15 ПК)") { Padding = new Padding(6) };
+            tabComputers = new TabPage("🖥️ Компьютеры") { Padding = new Padding(6) };
             SetupComputersTab(tabComputers);
             tabRoomDetails.TabPages.Add(tabComputers);
 
@@ -632,13 +632,8 @@ public class SettingsModuleControl : UserControl, IAdminModule
             prefix = prefix != null && prefix.Split('.').Length == 4
                 ? string.Join(".", prefix.Split('.').Take(3)) + "."
                 : "192.168.1.";
-            while (c.Computers.Count > 15) c.Computers.RemoveAt(c.Computers.Count - 1);
-            while (c.Computers.Count < 15)
-            {
-                int n = c.Computers.Count + 1;
-                c.Computers.Add(new ComputerEntry { DisplayName = $"Student{n:D2}", HostName = $"Student{n:D2}", IpAddress = prefix + (20 + n) });
-            }
             dgvRoomComputers.Rows.Clear();
+            tabComputers.Text = $"🖥️ Компьютеры ({c.Computers.Count} ПК)";
             for (int i = 0; i < c.Computers.Count; i++)
             {
                 var pc = c.Computers[i];
