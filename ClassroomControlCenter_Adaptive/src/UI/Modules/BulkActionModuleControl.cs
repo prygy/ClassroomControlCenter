@@ -147,12 +147,12 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         selectionButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
         selectionButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
 
-        btnSelectAll = CreateButton("✓  Выбрать все", Color.Empty, Color.Empty);
+        btnSelectAll = CreateButton("Выбрать все", Color.Empty, Color.Empty);
         btnSelectAll.Height = 30;
         btnSelectAll.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
         btnSelectAll.Margin = new Padding(2, 1, 1, 1);
         btnSelectAll.Click += (_, _) => SetAllChecked(true);
-        btnClear = CreateButton("Снять выбор", Color.Empty, Color.Empty);
+        btnClear = CreateButton("Очистить выбор", Color.Empty, Color.Empty);
         btnClear.Height = 30;
         btnClear.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
         btnClear.Margin = new Padding(1, 1, 2, 1);
