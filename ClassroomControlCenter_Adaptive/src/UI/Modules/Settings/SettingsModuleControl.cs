@@ -381,7 +381,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
             };
 
             btnAddPc = ThemeManager.CreateActionButton("+ ПК", new Point(0, 6), new Size(70, 28));
-            btnAddPc.Visible = false;
+            btnAddPc.Visible = true;
             btnAddPc.Click += (s, e) =>
             {
                 if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
@@ -399,7 +399,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
             pnlCompBottom.Controls.Add(btnAddPc);
 
             btnRemovePc = ThemeManager.CreateActionButton("Удалить", new Point(76, 6), new Size(80, 28));
-            btnRemovePc.Visible = false;
+            btnRemovePc.Visible = true;
             btnRemovePc.Click += (s, e) =>
             {
                 if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
