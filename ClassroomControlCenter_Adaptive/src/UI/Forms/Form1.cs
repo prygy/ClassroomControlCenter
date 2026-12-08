@@ -387,10 +387,10 @@ public partial class Form1 : Form
         pnlTopActions = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.LeftToRight,
+            FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
             AutoSize = false,
-            Padding = new Padding(0, 12, 2, 0),
+            Padding = new Padding(0, 12, 0, 0),
             Margin = Padding.Empty,
             BackColor = Color.Transparent
         };
@@ -429,8 +429,9 @@ public partial class Form1 : Form
             Font = new Font("Segoe UI", 12F, FontStyle.Regular),
             Cursor = Cursors.Hand,
             UseVisualStyleBackColor = false,
-            Margin = Padding.Empty,
-            TextAlign = ContentAlignment.MiddleCenter
+            Margin = new Padding(0),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Anchor = AnchorStyles.Top | AnchorStyles.Right
         };
         btnGlobalTheme.FlatAppearance.BorderSize = 1;
         btnGlobalTheme.Click += (_, _) => ThemeManager.Toggle();
