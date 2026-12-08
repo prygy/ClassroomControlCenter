@@ -105,6 +105,20 @@ public class SettingsModuleControl : UserControl, IAdminModule
             btnWizard.Margin = new Padding(0, 0, 3, 0);
             btnWizard.Click += (s, e) =>
             {
+                var configuredRoom = ConfigService.GetSelectedClassroom();
+                bool hasExistingSettings = configuredRoom != null &&
+                    (configuredRoom.Computers?.Count > 0 ||
+                     !string.IsNullOrWhiteSpace(configuredRoom.ServerPath) ||
+                     !string.IsNullOrWhiteSpace(configuredRoom.ServerFolderName));
+
+                if (hasExistingSettings &&
+                    MessageBox.Show(
+                        "Первоначальная настройка уже выполнена.\n\nПовторный запуск мастера заменит текущие настройки кабинета: список компьютеров, IP-адреса и путь к папке. Продолжить?",
+                        "Повторная настройка кабинета",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning) != DialogResult.Yes)
+                    return;
+
                 CommitCurrentComputersGrid();
                 ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
                 if (ConfigService.GetSelectedClassroom() is ClassroomConfig wizardRoom)
@@ -405,8 +419,15 @@ public class SettingsModuleControl : UserControl, IAdminModule
             btnResetDefault204.Click += (s, e) =>
             {
                 if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
+                if (MessageBox.Show(
+                    "Заменить текущий список компьютеров стандартными значениями? Все вручную заданные имена и IP-адреса этого кабинета будут потеряны.",
+                    "Сброс списка компьютеров",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning) != DialogResult.Yes)
+                    return;
+
                 string code = c.Name.Contains("204") ? "204" : (c.Name.Contains("219") ? "219" : "519");
-                c.Computers = ConfigService.GenerateDefaultComputers(code, 15);
+                c.Computers = ConfigService.GenerateDefaultComputers(code, c.Computers?.Count > 0 ? c.Computers.Count : 15);
                 RefreshComputersGrid(c);
             };
             pnlCompBottom.Controls.Add(btnResetDefault204);
