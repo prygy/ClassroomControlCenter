@@ -264,18 +264,32 @@ public sealed class InitialSetupWizardForm : Form
             string display = row.Cells["display"].Value?.ToString()?.Trim() ?? "";
             string host = row.Cells["host"].Value?.ToString()?.Trim() ?? "";
             string lastText = row.Cells["lastOctet"].Value?.ToString()?.Trim() ?? "";
-            if (string.IsNullOrWhiteSpace(display) || !usedDisplay.Add(display))
+            bool displayDuplicate = string.IsNullOrWhiteSpace(display) || usedDisplay.Contains(display);
+            bool hostDuplicate = string.IsNullOrWhiteSpace(host) || usedHosts.Contains(host);
+
+            if (displayDuplicate || hostDuplicate)
             {
-                display = NextStudentName(new HashSet<string>(usedDisplay.Concat(usedHosts), StringComparer.OrdinalIgnoreCase));
-                usedDisplay.Add(display);
+                if (string.Equals(display, host, StringComparison.OrdinalIgnoreCase) ||
+                    string.IsNullOrWhiteSpace(display) || string.IsNullOrWhiteSpace(host))
+                {
+                    string uniqueName = NextStudentName(new HashSet<string>(
+                        usedDisplay.Concat(usedHosts), StringComparer.OrdinalIgnoreCase));
+                    display = uniqueName;
+                    host = uniqueName;
+                }
+                else
+                {
+                    if (displayDuplicate)
+                        display = NextStudentName(new HashSet<string>(usedDisplay.Concat(usedHosts), StringComparer.OrdinalIgnoreCase));
+                    if (hostDuplicate)
+                        host = NextStudentName(new HashSet<string>(usedDisplay.Concat(usedHosts).Append(display), StringComparer.OrdinalIgnoreCase));
+                }
                 row.Cells["display"].Value = display;
-            }
-            if (string.IsNullOrWhiteSpace(host) || !usedHosts.Add(host))
-            {
-                host = NextStudentName(new HashSet<string>(usedDisplay.Concat(usedHosts), StringComparer.OrdinalIgnoreCase));
-                usedHosts.Add(host);
                 row.Cells["host"].Value = host;
             }
+
+            usedDisplay.Add(display);
+            usedHosts.Add(host);
             if (!int.TryParse(lastText, out int octet) || octet < 1 || octet > 254 || !usedOctets.Add(octet))
             {
                 octet = NextFreeOctet(usedOctets);
@@ -288,14 +302,18 @@ public sealed class InitialSetupWizardForm : Form
 
     private static string NextStudentName(HashSet<string> usedNames)
     {
-        for (int number = 1; number <= 999; number++)
+        int maxNumber = usedNames
+            .Select(name => name.StartsWith("Student", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(name.Substring(7), out int number) ? number : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+        for (int number = maxNumber + 1; number <= 999; number++)
         {
             string candidate = $"Student{number:D2}";
             if (!usedNames.Contains(candidate)) return candidate;
         }
         throw new InvalidOperationException("Не удалось подобрать уникальное имя компьютера.");
     }
-
     private static int NextFreeOctet(HashSet<int> usedOctets)
     {
         for (int octet = 21; octet <= 254; octet++)
