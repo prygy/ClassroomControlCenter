@@ -8,7 +8,7 @@ public sealed class PersonalizationModuleControl : BulkActionModuleControl
             "Персонализация ПК",
             "Блокировка смены обоев, тем оформления и параметров рабочего стола",
             "УПРАВЛЕНИЕ ПЕРСОНАЛИЗАЦИЕЙ",
-            "Применяет настройки персонализации к выбранным компьютерам.",
+            "Настройка параметров рабочего стола выбранных компьютеров.",
             "Заблокировать",
             "Разблокировать")
     {
@@ -21,7 +21,7 @@ public sealed class PersonalizationModuleControl : BulkActionModuleControl
         string command = lockPersonalization ? "Personalization.Block" : "Personalization.Unblock";
         string actionLabel = lockPersonalization ? "БЛОКИРОВКА" : "РАЗБЛОКИРОВКА";
 
-        AppendLog($"Запуск {actionLabel} через агент (HTTP :5051).", ThemeManager.AccentBlue);
+        AppendLog($"Начато: {actionLabel}.", ThemeManager.AccentBlue);
 
         int successCount = 0;
         int failCount = 0;
