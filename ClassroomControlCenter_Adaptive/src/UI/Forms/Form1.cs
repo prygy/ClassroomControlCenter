@@ -5,7 +5,7 @@
 /// </summary>
 public partial class Form1 : Form
 {
-    private const int SidebarExpandedWidth = 248;
+    private const int SidebarExpandedWidth = 264;
     private const int SidebarCollapsedWidth = 72;
 
     private TableLayoutPanel rootLayout = null!;
@@ -221,14 +221,14 @@ public partial class Form1 : Form
         var button = new Button
         {
             Tag = key,
-            Text = $"{glyph}     {title}",
-            Width = 214,
+            Text = $"{glyph}  {title}",
+            Width = 236,
             Height = 44,
             Margin = new Padding(0, 3, 0, 3),
-            Padding = new Padding(12, 0, 8, 0),
+            Padding = new Padding(8, 0, 4, 0),
             FlatStyle = FlatStyle.Flat,
             TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font("Segoe UI", 9.2F, FontStyle.Regular),
+            Font = new Font("Segoe UI", 8.8F, FontStyle.Regular),
             Cursor = Cursors.Hand,
             UseVisualStyleBackColor = false,
             BackColor = ThemeManager.BgSidebar,
@@ -485,9 +485,9 @@ public partial class Form1 : Form
             }
             else
             {
-                btn.Text = $"{meta.Glyph}     {meta.Title}";
+                btn.Text = $"{meta.Glyph}  {meta.Title}";
                 btn.TextAlign = ContentAlignment.MiddleLeft;
-                btn.Padding = new Padding(12, 0, 8, 0);
+                btn.Padding = new Padding(8, 0, 4, 0);
                 btn.Height = 44;
             }
         }
