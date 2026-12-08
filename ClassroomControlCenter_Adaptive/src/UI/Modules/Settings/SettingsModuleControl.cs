@@ -139,7 +139,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 }
             };
 
-            btnExport = ThemeManager.CreateActionButton("Экспорт", Point.Empty, new Size(60, 34));
+            btnExport = ThemeManager.CreateActionButton("Экспорт", Point.Empty, new Size(84, 34));
             btnExport.Margin = new Padding(0, 0, 3, 0);
             btnExport.Click += (s, e) =>
             {
@@ -162,7 +162,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
                     ConfigService.ExportToFile(dialog.FileName);
             };
 
-            btnImport = ThemeManager.CreateActionButton("Импорт", Point.Empty, new Size(60, 34));
+            btnImport = ThemeManager.CreateActionButton("Импорт", Point.Empty, new Size(78, 34));
             btnImport.Margin = Padding.Empty;
             btnImport.Click += (s, e) =>
             {
