@@ -252,9 +252,6 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         btnLock.Click += async (_, _) => await RunQuickActionOnSelectedAsync(true);
 
         actionBar.Controls.Add(lblSelected);
-        actionBar.Controls.Add(btnUnlock);
-        actionBar.Controls.Add(actionGap);
-        actionBar.Controls.Add(btnLock);
 
         progress.Dock = DockStyle.Bottom;
         progress.Height = 4;

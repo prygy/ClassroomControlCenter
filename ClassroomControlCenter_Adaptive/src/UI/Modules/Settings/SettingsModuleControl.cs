@@ -2,8 +2,8 @@
 
 public class SettingsModuleControl : UserControl, IAdminModule
     {
-        public string ModuleTitle => "Настройки сети и кабинетов";
-        public string ModuleSubtitle => "Путь к серверу, список компьютеров и папки расписания по кабинетам";
+        public string ModuleTitle => "Настройка кабинета";
+        public string ModuleSubtitle => "Сеть, 15 компьютеров и папки дней недели";
 
         private readonly Action _onConfigSaved;
 
@@ -74,7 +74,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
             topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F));
             topGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-            topGrid.Controls.Add(CreateFieldCell("Путь сервера:", out txtServerRoot), 0, 0);
+            topGrid.Controls.Add(CreateFieldCell("Путь к папке кабинета:", out txtServerRoot), 0, 0);
 
             var pnlSaveWrap = new FlowLayoutPanel
             {
@@ -92,6 +92,11 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 CommitCurrentComputersGrid();
 
                 ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                if (ConfigService.GetSelectedClassroom() is ClassroomConfig saveRoom)
+                {
+                    saveRoom.ServerPath = txtServerRoot.Text.Trim();
+                    saveRoom.ServerFolderName = string.Empty;
+                }
                 ConfigService.Save();
                 _onConfigSaved?.Invoke();
                 MessageBox.Show("Настройки и списки ПК сохранены!", "Сохранено", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -102,11 +107,17 @@ public class SettingsModuleControl : UserControl, IAdminModule
             {
                 CommitCurrentComputersGrid();
                 ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                if (ConfigService.GetSelectedClassroom() is ClassroomConfig wizardRoom)
+                {
+                    wizardRoom.ServerPath = txtServerRoot.Text.Trim();
+                    wizardRoom.ServerFolderName = string.Empty;
+                }
                 ConfigService.Save();
                 int selectedIndex = lstClassrooms.SelectedIndex;
                 var selectedRoom = ConfigService.GetSelectedClassroom();
+                string currentPath = selectedRoom == null ? txtServerRoot.Text.Trim() : GetClassroomPath(selectedRoom);
                 using var wizard = new InitialSetupWizardForm(
-                    selectedRoom, ConfigService.Current.ServerRootPath, selectedIndex);
+                    selectedRoom, currentPath, selectedIndex);
                 if (wizard.ShowDialog(FindForm()) == DialogResult.OK)
                 {
                     _ = OnClassroomChangedAsync();
@@ -214,9 +225,9 @@ public class SettingsModuleControl : UserControl, IAdminModule
             // Левая колонка выбора кабинета
             var pnlLeftRoom = new Panel
             {
-                Dock = DockStyle.Left,
-                Width = 175,
-                Padding = new Padding(0, 0, 10, 0)
+                Dock = DockStyle.Top,
+                Height = 52,
+                Padding = new Padding(0, 0, 0, 4)
             };
 
             Label lblCab = new Label
@@ -296,11 +307,11 @@ public class SettingsModuleControl : UserControl, IAdminModule
                     c.ServerFolderName = txtRoomServerFolder.Text.Trim();
             };
 
-            pnlLeftRoom.Controls.Add(pnlRoomFolder);
             pnlLeftRoom.Controls.Add(pnlRoomName);
-            pnlLeftRoom.Controls.Add(pnlRoomBtns);
-            pnlLeftRoom.Controls.Add(lstClassrooms);
-            pnlLeftRoom.Controls.Add(lblCab);
+            lstClassrooms.Visible = false;
+            pnlRoomFolder.Visible = false;
+            pnlRoomBtns.Visible = false;
+            lblCab.Visible = false;
 
             // Правая часть с вкладками
             tabRoomDetails = new TabControl
@@ -351,6 +362,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
             };
 
             btnAddPc = ThemeManager.CreateActionButton("+ ПК", new Point(0, 6), new Size(70, 28));
+            btnAddPc.Visible = false;
             btnAddPc.Click += (s, e) =>
             {
                 if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
@@ -368,6 +380,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
             pnlCompBottom.Controls.Add(btnAddPc);
 
             btnRemovePc = ThemeManager.CreateActionButton("Удалить", new Point(76, 6), new Size(80, 28));
+            btnRemovePc.Visible = false;
             btnRemovePc.Click += (s, e) =>
             {
                 if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
@@ -487,6 +500,11 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 CommitCurrentComputersGrid();
                 if (txtServerRoot != null && !string.IsNullOrWhiteSpace(txtServerRoot.Text))
                     ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                if (ConfigService.GetSelectedClassroom() is ClassroomConfig currentRoom)
+                {
+                    currentRoom.ServerPath = txtServerRoot.Text.Trim();
+                    currentRoom.ServerFolderName = string.Empty;
+                }
                 if (lstClassrooms != null && lstClassrooms.SelectedIndex >= 0)
                     ConfigService.Current.SelectedClassroomIndex = lstClassrooms.SelectedIndex;
                 ConfigService.Save();
@@ -567,14 +585,14 @@ public class SettingsModuleControl : UserControl, IAdminModule
 
         public Task OnClassroomChangedAsync()
         {
-            txtServerRoot.Text = ConfigService.Current.ServerRootPath;
-
             lstClassrooms.Items.Clear();
             foreach (var c in ConfigService.Current.Classrooms)
                 lstClassrooms.Items.Add(c);
 
             if (lstClassrooms.Items.Count > 0)
                 lstClassrooms.SelectedIndex = Math.Max(0, Math.Min(ConfigService.Current.SelectedClassroomIndex, lstClassrooms.Items.Count - 1));
+            else
+                txtServerRoot.Text = ConfigService.Current.ServerRootPath;
 
             return Task.CompletedTask;
         }
@@ -589,14 +607,32 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 isLoadingRoom = true;
                 txtRoomName.Text = c.Name;
                 txtRoomServerFolder.Text = c.ServerFolderName;
+                txtServerRoot.Text = GetClassroomPath(c);
                 RefreshComputersGrid(c);
                 RefreshGroupsList(c);
                 isLoadingRoom = false;
             }
         }
 
+        private static string GetClassroomPath(ClassroomConfig c)
+        {
+            if (!string.IsNullOrWhiteSpace(c.ServerPath)) return c.ServerPath;
+            if (string.IsNullOrWhiteSpace(c.ServerFolderName)) return ConfigService.Current.ServerRootPath;
+            return Path.Combine(ConfigService.Current.ServerRootPath.TrimEnd('\\'), c.ServerFolderName.Trim('\\'));
+        }
+
         private void RefreshComputersGrid(ClassroomConfig c)
         {
+            string prefix = c.Computers.FirstOrDefault()?.IpAddress;
+            prefix = prefix != null && prefix.Split('.').Length == 4
+                ? string.Join(".", prefix.Split('.').Take(3)) + "."
+                : "192.168.1.";
+            while (c.Computers.Count > 15) c.Computers.RemoveAt(c.Computers.Count - 1);
+            while (c.Computers.Count < 15)
+            {
+                int n = c.Computers.Count + 1;
+                c.Computers.Add(new ComputerEntry { DisplayName = $"Student{n:D2}", HostName = $"Student{n:D2}", IpAddress = prefix + (20 + n) });
+            }
             dgvRoomComputers.Rows.Clear();
             for (int i = 0; i < c.Computers.Count; i++)
             {
@@ -642,7 +678,9 @@ public class SettingsModuleControl : UserControl, IAdminModule
         private void BtnScanServer_Click(object sender, EventArgs e)
         {
             if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
-            string basePath = Path.Combine(txtServerRoot.Text.Trim().TrimEnd('\\'), c.ServerFolderName.Trim('\\'));
+            string basePath = txtServerRoot.Text.Trim().TrimEnd('\\');
+            c.ServerPath = basePath;
+            c.ServerFolderName = string.Empty;
             if (!Directory.Exists(basePath))
             {
                 MessageBox.Show($"Путь не найден:\n{basePath}", "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Warning);

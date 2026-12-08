@@ -209,7 +209,7 @@ public partial class Form1 : Form
             Tag = "separator"
         };
         pnlNavigation.Controls.Add(separator);
-        AddNavButton("settings", "⚙", "Настройки сети");
+        AddNavButton("settings", "⚙", "Настройка кабинета");
 
         pnlNavigation.SizeChanged += (_, _) => ResizeNavigationButtons();
     }
@@ -397,6 +397,7 @@ public partial class Form1 : Form
 
         cmbGlobalClassroom = new ComboBox
         {
+            Visible = false,
             Width = 178,
             Height = 34,
             DropDownStyle = ComboBoxStyle.DropDownList,

@@ -57,6 +57,8 @@ public class ServerFoldersModuleControl : UserControl, IAdminModule
     {
         var current = ConfigService.GetSelectedClassroom();
         if (current == null) return ConfigService.Current.ServerRootPath;
+        if (!string.IsNullOrWhiteSpace(current.ServerPath)) return current.ServerPath;
+        if (string.IsNullOrWhiteSpace(current.ServerFolderName)) return ConfigService.Current.ServerRootPath;
         return Path.Combine(ConfigService.Current.ServerRootPath.TrimEnd('\\'), current.ServerFolderName.Trim('\\'));
     }
 

@@ -52,32 +52,18 @@ public static class ConfigService
 
         switch (roomCode)
         {
-            case "204":
-                firstIp = 21;
-                actualCount = 13;
-                break;
-            case "219":
-                firstIp = 41;
-                actualCount = 15;
-                break;
-            case "519":
-                firstIp = 201;
-                actualCount = 15;
-                break;
-            default:
-                firstIp = 21;
-                actualCount = count;
-                break;
+            case "204": firstIp = 21; break;
+            case "219": firstIp = 41; break;
+            case "519": firstIp = 201; break;
+            default: firstIp = 21; break;
         }
+        actualCount = 15;
 
         var list = new List<ComputerEntry>();
         for (int i = 1; i <= actualCount; i++)
         {
             string num = i.ToString("D2");
             int lastOctet = firstIp + i - 1;
-            if (roomCode == "204" && i == 6)
-                lastOctet = 226;
-
             list.Add(new ComputerEntry
             {
                 HostName = $"Student{num}",
@@ -109,6 +95,8 @@ public static class ConfigService
         }
 
         Current.ServerRootPath = serverRootPath;
+        classroom.ServerPath = serverRootPath;
+        classroom.ServerFolderName = string.Empty;
         if (!Save())
             throw new IOException("Не удалось сохранить настройки кабинета.");
         NeedsInitialSetup = false;

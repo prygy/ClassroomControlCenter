@@ -5,13 +5,9 @@ public sealed class InitialSetupWizardForm : Form
     private readonly int _existingIndex;
     private readonly ClassroomConfig? _existingClassroom;
     private readonly TextBox txtRoomName;
-    private readonly NumericUpDown numComputerCount;
     private readonly TextBox txtIpPrefix;
-    private readonly TextBox txtServerRoot;
-    private readonly TextBox txtServerFolder;
+    private readonly TextBox txtServerPath;
     private readonly DataGridView dgvComputers;
-    private bool _folderManuallyEdited;
-    private bool _updatingFolder;
 
     public InitialSetupWizardForm(
         ClassroomConfig? existingClassroom = null,
@@ -79,24 +75,26 @@ public sealed class InitialSetupWizardForm : Form
         fields.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
 
         txtRoomName = AddField(fields, "Название кабинета", 0, 0);
-        numComputerCount = new NumericUpDown
+        var fixedCount = new Label
         {
-            Minimum = 1,
-            Maximum = 200,
-            Value = existingClassroom?.Computers?.Count > 0 ? existingClassroom.Computers.Count : 15,
+            Text = "15 компьютеров",
             Dock = DockStyle.Top,
-            Font = new Font("Segoe UI", 10F)
+            Height = 26,
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            ForeColor = ThemeManager.TextPrimary,
+            TextAlign = ContentAlignment.MiddleLeft
         };
-        fields.Controls.Add(CreateFieldPanel("Количество ученических ПК", numComputerCount), 1, 0);
+        fields.Controls.Add(CreateFieldPanel("Количество ученических ПК", fixedCount), 1, 0);
 
         txtIpPrefix = AddField(fields, "Префикс IPv4 (можно изменить)", 2, 0);
-        txtServerRoot = AddField(fields, "Корневая папка сервера", 0, 1, 2);
-        txtServerFolder = AddField(fields, "Папка кабинета", 2, 1);
+        txtServerPath = AddField(fields, "Полный путь к папке кабинета (внутри папки дней недели)", 0, 1, 3);
 
         txtRoomName.Text = existingClassroom?.Name ?? "204";
-        txtServerRoot.Text = serverRootPath ?? @"\\Server\группы";
-        txtServerFolder.Text = existingClassroom?.ServerFolderName ??
-            $"Группы_резидентов_{ExtractRoomCode(txtRoomName.Text)}";
+        txtServerPath.Text = !string.IsNullOrWhiteSpace(existingClassroom?.ServerPath)
+            ? existingClassroom.ServerPath
+            : !string.IsNullOrWhiteSpace(existingClassroom?.ServerFolderName)
+                ? Path.Combine(serverRootPath ?? @"\\Server\группы", existingClassroom.ServerFolderName)
+                : serverRootPath ?? @"\\Server\группы\Группы_резидентов_204";
         txtIpPrefix.Text = DetectActiveIpv4Prefix();
 
         if (existingClassroom?.Computers?.FirstOrDefault()?.IpAddress is string firstIp)
@@ -105,21 +103,6 @@ public sealed class InitialSetupWizardForm : Form
             if (parts.Length == 4)
                 txtIpPrefix.Text = string.Join(".", parts.Take(3)) + ".";
         }
-
-        txtServerFolder.TextChanged += (_, _) =>
-        {
-            if (!_updatingFolder)
-                _folderManuallyEdited = true;
-        };
-        txtRoomName.TextChanged += (_, _) =>
-        {
-            if (!_folderManuallyEdited && _existingClassroom == null)
-            {
-                _updatingFolder = true;
-                txtServerFolder.Text = $"Группы_резидентов_{ExtractRoomCode(txtRoomName.Text)}";
-                _updatingFolder = false;
-            }
-        };
 
         dgvComputers = new DataGridView
         {
@@ -161,8 +144,7 @@ public sealed class InitialSetupWizardForm : Form
                 dgvComputers.Rows.Add(pc.DisplayName, pc.HostName, last);
             }
         }
-        ResizeComputerRows((int)numComputerCount.Value);
-        numComputerCount.ValueChanged += (_, _) => ResizeComputerRows((int)numComputerCount.Value);
+        ResizeComputerRows(15);
 
         var footer = new FlowLayoutPanel
         {
@@ -262,14 +244,12 @@ public sealed class InitialSetupWizardForm : Form
     private void SaveWizard()
     {
         string roomName = txtRoomName.Text.Trim();
-        string root = txtServerRoot.Text.Trim();
-        string folder = txtServerFolder.Text.Trim().Trim('\\', '/');
+        string root = txtServerPath.Text.Trim().TrimEnd('\\', '/');
         string prefix = txtIpPrefix.Text.Trim();
 
-        if (string.IsNullOrWhiteSpace(roomName) || string.IsNullOrWhiteSpace(root) ||
-            string.IsNullOrWhiteSpace(folder))
+        if (string.IsNullOrWhiteSpace(roomName) || string.IsNullOrWhiteSpace(root))
         {
-            MessageBox.Show("Заполните название кабинета и оба пути к папке работ.",
+            MessageBox.Show("Заполните название кабинета и полный путь к папке кабинета.",
                 "Проверка настроек", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
@@ -320,11 +300,10 @@ public sealed class InitialSetupWizardForm : Form
             });
         }
 
-        string fullFolderPath = Path.Combine(root.TrimEnd('\\', '/'), folder);
-        if (!Directory.Exists(fullFolderPath))
+        if (!Directory.Exists(root))
         {
             if (MessageBox.Show(
-                $"Папка не найдена:\\n{fullFolderPath}\\n\\nСохранить этот путь всё равно?",
+                $"Папка не найдена:\\n{root}\\n\\nСохранить этот путь всё равно?",
                 "Проверка папки работ", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
         }
@@ -332,7 +311,8 @@ public sealed class InitialSetupWizardForm : Form
         var classroom = new ClassroomConfig
         {
             Name = roomName,
-            ServerFolderName = folder,
+            ServerFolderName = string.Empty,
+            ServerPath = root,
             ServerGroups = _existingClassroom?.ServerGroups != null
                 ? new List<string>(_existingClassroom.ServerGroups)
                 : new List<string>(),
@@ -358,14 +338,22 @@ public sealed class InitialSetupWizardForm : Form
         return string.IsNullOrWhiteSpace(digits) ? "new" : digits;
     }
 
+    private static bool IsPrivateIpv4(System.Net.IPAddress address)
+    {
+        byte[] b = address.GetAddressBytes();
+        return b.Length == 4 && (b[0] == 10 ||
+            (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+            (b[0] == 192 && b[1] == 168));
+    }
+
     private static string DetectActiveIpv4Prefix()
     {
         try
         {
             var candidates = NetworkInterface.GetAllNetworkInterfaces()
                 .Where(n => n.OperationalStatus == OperationalStatus.Up &&
-                    n.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
-                    n.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
+                    (n.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
+                     n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211))
                 .SelectMany(n =>
                 {
                     var properties = n.GetIPProperties();
@@ -377,9 +365,11 @@ public sealed class InitialSetupWizardForm : Form
                         .Select(a => new { Address = a.Address, HasGateway = hasGateway, Type = n.NetworkInterfaceType });
                 })
                 .Where(x => !System.Net.IPAddress.IsLoopback(x.Address) &&
-                    !x.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal))
-                .OrderByDescending(x => x.HasGateway)
-                .ThenBy(x => x.Type == NetworkInterfaceType.Ethernet || x.Type == NetworkInterfaceType.Wireless80211 ? 0 : 1)
+                    !x.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal) &&
+                    IsPrivateIpv4(x.Address))
+                .OrderByDescending(x => x.Address.ToString().StartsWith("192.168.", StringComparison.Ordinal))
+                .ThenByDescending(x => x.HasGateway)
+                .ThenBy(x => x.Type == NetworkInterfaceType.Ethernet ? 0 : 1)
                 .ToList();
 
             if (candidates.Count > 0)
