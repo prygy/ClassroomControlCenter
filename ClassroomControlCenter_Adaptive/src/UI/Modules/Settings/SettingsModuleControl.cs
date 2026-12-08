@@ -35,6 +35,9 @@ public class SettingsModuleControl : UserControl, IAdminModule
         private Button btnScanServer;
 
         private Button btnSaveAll;
+        private Button btnWizard;
+        private Button btnExport;
+        private Button btnImport;
         private bool isLoadingRoom = false;
 
         public SettingsModuleControl(Action onConfigSaved)
@@ -51,7 +54,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
             cardGeneral = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 68,
+                Height = 72,
                 Padding = new Padding(10, 8, 10, 8)
             };
             cardGeneral.Paint += (s, e) =>
@@ -67,15 +70,23 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 RowCount = 1,
                 BackColor = Color.Transparent
             };
-            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 78F));
-            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22F));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F));
             topGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             topGrid.Controls.Add(CreateFieldCell("Путь сервера:", out txtServerRoot), 0, 0);
 
-            var pnlSaveWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 12, 0, 2) };
+            var pnlSaveWrap = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(2, 10, 0, 0),
+                Margin = Padding.Empty
+            };
             btnSaveAll = new VisibleTextButton { Text = "Сохранить", TextAlign = ContentAlignment.MiddleCenter, AutoSize = false, AutoEllipsis = false, UseMnemonic = false, FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false, BackColor = ThemeManager.AccentBlue, ForeColor = Color.White, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Cursor = Cursors.Hand, FlatAppearance = { BorderSize = 0, MouseOverBackColor = ThemeManager.AccentBlue, MouseDownBackColor = ThemeManager.AccentBlue } };
-            btnSaveAll.Dock = DockStyle.Fill;
+            btnSaveAll.Size = new Size(92, 34);
+            btnSaveAll.Margin = new Padding(0, 0, 5, 0);
             btnSaveAll.Click += (s, e) =>
             {
                 CommitCurrentComputersGrid();
@@ -85,7 +96,99 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 _onConfigSaved?.Invoke();
                 MessageBox.Show("Настройки и списки ПК сохранены!", "Сохранено", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
+            btnWizard = ThemeManager.CreateActionButton("Мастер", Point.Empty, new Size(82, 34));
+            btnWizard.Margin = new Padding(0, 0, 5, 0);
+            btnWizard.Click += (s, e) =>
+            {
+                CommitCurrentComputersGrid();
+                ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                ConfigService.Save();
+                int selectedIndex = lstClassrooms.SelectedIndex;
+                var selectedRoom = ConfigService.GetSelectedClassroom();
+                using var wizard = new InitialSetupWizardForm(
+                    selectedRoom, ConfigService.Current.ServerRootPath, selectedIndex);
+                if (wizard.ShowDialog(FindForm()) == DialogResult.OK)
+                {
+                    _ = OnClassroomChangedAsync();
+                    _onConfigSaved?.Invoke();
+                }
+            };
+
+            btnExport = ThemeManager.CreateActionButton("Экспорт", Point.Empty, new Size(76, 34));
+            btnExport.Margin = new Padding(0, 0, 5, 0);
+            btnExport.Click += (s, e) =>
+            {
+                CommitCurrentComputersGrid();
+                ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                using var dialog = new SaveFileDialog
+                {
+                    Title = "Экспорт конфигурации CCC",
+                    Filter = "Конфигурация CCC (*.json)|*.json",
+                    FileName = "ClassroomControlCenter-config.json",
+                    AddExtension = true,
+                    DefaultExt = "json"
+                };
+                if (dialog.ShowDialog(FindForm()) == DialogResult.OK)
+                    ConfigService.ExportToFile(dialog.FileName);
+            };
+
+            btnImport = ThemeManager.CreateActionButton("Импорт", Point.Empty, new Size(76, 34));
+            btnImport.Margin = Padding.Empty;
+            btnImport.Click += (s, e) =>
+            {
+                using var dialog = new OpenFileDialog
+                {
+                    Title = "Импорт конфигурации CCC",
+                    Filter = "Конфигурация CCC (*.json)|*.json|Все файлы (*.*)|*.*",
+                    CheckFileExists = true
+                };
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+
+                AppConfig? imported;
+                try
+                {
+                    imported = ConfigService.ReadConfigFile(dialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Не удалось прочитать файл конфигурации:\n{ex.Message}",
+                        "Импорт", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                if (imported == null)
+                {
+                    MessageBox.Show("Файл не содержит корректную конфигурацию кабинета.",
+                        "Импорт", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                string roomNames = string.Join(", ", imported.Classrooms.Select(c => c.Name));
+                if (MessageBox.Show(
+                    $"В файле найдены настройки: {roomNames}.\n\nЗаменить текущую конфигурацию CCC?",
+                    "Подтверждение импорта", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    return;
+
+                try
+                {
+                    string backupPath = ConfigService.CreateBackup();
+                    ConfigService.ReplaceCurrent(imported);
+                    _onConfigSaved?.Invoke();
+                    _ = OnClassroomChangedAsync();
+                    MessageBox.Show($"Конфигурация импортирована.\nРезервная копия сохранена:\n{backupPath}",
+                        "Импорт завершён", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Импорт не выполнен: {ex.Message}",
+                        "Ошибка импорта", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            };
+
             pnlSaveWrap.Controls.Add(btnSaveAll);
+            pnlSaveWrap.Controls.Add(btnWizard);
+            pnlSaveWrap.Controls.Add(btnExport);
+            pnlSaveWrap.Controls.Add(btnImport);
             topGrid.Controls.Add(pnlSaveWrap, 1, 0);
 
             cardGeneral.Controls.Add(topGrid);
@@ -413,6 +516,9 @@ public class SettingsModuleControl : UserControl, IAdminModule
             dgvRoomComputers.DefaultCellStyle.SelectionForeColor = ThemeManager.AccentBlue;
 
             ThemeManager.StyleButton(btnSaveAll, ThemeManager.AccentBlue, Color.White);
+            ThemeManager.StyleButton(btnWizard, ThemeManager.SelectBg, ThemeManager.AccentBlue);
+            ThemeManager.StyleButton(btnExport, ThemeManager.SelectBg, ThemeManager.AccentBlue);
+            ThemeManager.StyleButton(btnImport, ThemeManager.SelectBg, ThemeManager.AccentBlue);
             btnSaveAll.Text = "Сохранить";
             btnSaveAll.UseVisualStyleBackColor = false;
             btnSaveAll.BackColor = ThemeManager.AccentBlue;

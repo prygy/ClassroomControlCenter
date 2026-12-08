@@ -6,7 +6,14 @@
         static void Main()
         {
             ApplicationConfiguration.Initialize();
-            // Явно указываем, что запускаем Form1 из нашего пространства имен test1
+
+            if (ConfigService.NeedsInitialSetup)
+            {
+                using var wizard = new InitialSetupWizardForm();
+                if (wizard.ShowDialog() != DialogResult.OK)
+                    return;
+            }
+
             Application.Run(new test1.Form1());
         }
     }
