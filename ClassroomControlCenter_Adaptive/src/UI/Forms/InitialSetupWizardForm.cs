@@ -145,6 +145,7 @@ public sealed class InitialSetupWizardForm : Form
                 dgvComputers.Rows.Add(pc.DisplayName, pc.HostName, last);
             }
         }
+        NormalizeExistingRows();
         ResizeComputerRows((int)numComputerCount.Value);
         numComputerCount.ValueChanged += (_, _) => ResizeComputerRows((int)numComputerCount.Value);
 
@@ -222,27 +223,85 @@ public sealed class InitialSetupWizardForm : Form
         if (dgvComputers.IsCurrentCellInEditMode)
             dgvComputers.EndEdit();
 
+        // Не перенумеровываем существующие строки: новые получают первые свободные имена и IP.
+        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var usedOctets = new HashSet<int>();
+        foreach (DataGridViewRow row in dgvComputers.Rows)
+        {
+            string display = row.Cells["display"].Value?.ToString()?.Trim() ?? "";
+            string host = row.Cells["host"].Value?.ToString()?.Trim() ?? "";
+            if (!string.IsNullOrWhiteSpace(display)) usedNames.Add(display);
+            if (!string.IsNullOrWhiteSpace(host)) usedNames.Add(host);
+            if (int.TryParse(row.Cells["lastOctet"].Value?.ToString(), out int octet)) usedOctets.Add(octet);
+        }
+
         while (dgvComputers.Rows.Count > count)
             dgvComputers.Rows.RemoveAt(dgvComputers.Rows.Count - 1);
 
         while (dgvComputers.Rows.Count < count)
         {
-            int number = dgvComputers.Rows.Count + 1;
-            dgvComputers.Rows.Add(
-                $"Student{number:D2}",
-                $"Student{number:D2}",
-                (20 + number).ToString());
+            string name = NextStudentName(usedNames);
+            int octet = NextFreeOctet(usedOctets);
+            if (octet < 0)
+            {
+                MessageBox.Show("В выбранной подсети закончились свободные IP-адреса.", "Недостаточно IP-адресов", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                break;
+            }
+            usedNames.Add(name);
+            usedOctets.Add(octet);
+            dgvComputers.Rows.Add(name, name, octet.ToString());
         }
+        NormalizeExistingRows();
+    }
 
-        for (int i = 0; i < dgvComputers.Rows.Count; i++)
+    private void NormalizeExistingRows()
+    {
+        var usedDisplay = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var usedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var usedOctets = new HashSet<int>();
+        foreach (DataGridViewRow row in dgvComputers.Rows)
         {
-            if (string.IsNullOrWhiteSpace(dgvComputers.Rows[i].Cells["display"].Value?.ToString()))
-                dgvComputers.Rows[i].Cells["display"].Value = $"Student{i + 1:D2}";
-            if (string.IsNullOrWhiteSpace(dgvComputers.Rows[i].Cells["host"].Value?.ToString()))
-                dgvComputers.Rows[i].Cells["host"].Value = $"Student{i + 1:D2}";
+            string display = row.Cells["display"].Value?.ToString()?.Trim() ?? "";
+            string host = row.Cells["host"].Value?.ToString()?.Trim() ?? "";
+            string lastText = row.Cells["lastOctet"].Value?.ToString()?.Trim() ?? "";
+            if (string.IsNullOrWhiteSpace(display) || !usedDisplay.Add(display))
+            {
+                display = NextStudentName(new HashSet<string>(usedDisplay.Concat(usedHosts), StringComparer.OrdinalIgnoreCase));
+                usedDisplay.Add(display);
+                row.Cells["display"].Value = display;
+            }
+            if (string.IsNullOrWhiteSpace(host) || !usedHosts.Add(host))
+            {
+                host = NextStudentName(new HashSet<string>(usedDisplay.Concat(usedHosts), StringComparer.OrdinalIgnoreCase));
+                usedHosts.Add(host);
+                row.Cells["host"].Value = host;
+            }
+            if (!int.TryParse(lastText, out int octet) || octet < 1 || octet > 254 || !usedOctets.Add(octet))
+            {
+                octet = NextFreeOctet(usedOctets);
+                if (octet < 0) continue;
+                usedOctets.Add(octet);
+                row.Cells["lastOctet"].Value = octet.ToString();
+            }
         }
     }
 
+    private static string NextStudentName(HashSet<string> usedNames)
+    {
+        for (int number = 1; number <= 999; number++)
+        {
+            string candidate = $"Student{number:D2}";
+            if (!usedNames.Contains(candidate)) return candidate;
+        }
+        throw new InvalidOperationException("Не удалось подобрать уникальное имя компьютера.");
+    }
+
+    private static int NextFreeOctet(HashSet<int> usedOctets)
+    {
+        for (int octet = 21; octet <= 254; octet++)
+            if (!usedOctets.Contains(octet)) return octet;
+        return -1;
+    }
     private void SaveWizard()
     {
         string roomName = txtRoomName.Text.Trim();
