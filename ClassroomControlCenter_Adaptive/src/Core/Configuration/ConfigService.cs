@@ -47,16 +47,31 @@ public static class ConfigService
 
     public static List<ComputerEntry> GenerateDefaultComputers(string roomCode, int count)
     {
-        int firstIp = roomCode switch
+        int firstIp;
+        int actualCount;
+
+        switch (roomCode)
         {
-            "204" => 21,
-            "219" => 41,
-            "519" => 201,
-            _ => 21
-        };
+            case "204":
+                firstIp = 21;
+                actualCount = 13;
+                break;
+            case "219":
+                firstIp = 41;
+                actualCount = 15;
+                break;
+            case "519":
+                firstIp = 201;
+                actualCount = 15;
+                break;
+            default:
+                firstIp = 21;
+                actualCount = count;
+                break;
+        }
 
         var list = new List<ComputerEntry>();
-        for (int i = 1; i <= count; i++)
+        for (int i = 1; i <= actualCount; i++)
         {
             string num = i.ToString("D2");
             int lastOctet = firstIp + i - 1;
@@ -94,8 +109,9 @@ public static class ConfigService
         }
 
         Current.ServerRootPath = serverRootPath;
+        if (!Save())
+            throw new IOException("Не удалось сохранить настройки кабинета.");
         NeedsInitialSetup = false;
-        Save();
     }
 
     public static bool Save()

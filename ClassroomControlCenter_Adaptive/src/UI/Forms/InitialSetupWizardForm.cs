@@ -11,6 +11,7 @@ public sealed class InitialSetupWizardForm : Form
     private readonly TextBox txtServerFolder;
     private readonly DataGridView dgvComputers;
     private bool _folderManuallyEdited;
+    private bool _updatingFolder;
 
     public InitialSetupWizardForm(
         ClassroomConfig? existingClassroom = null,
@@ -105,11 +106,19 @@ public sealed class InitialSetupWizardForm : Form
                 txtIpPrefix.Text = string.Join(".", parts.Take(3)) + ".";
         }
 
-        txtServerFolder.TextChanged += (_, _) => _folderManuallyEdited = true;
+        txtServerFolder.TextChanged += (_, _) =>
+        {
+            if (!_updatingFolder)
+                _folderManuallyEdited = true;
+        };
         txtRoomName.TextChanged += (_, _) =>
         {
             if (!_folderManuallyEdited && _existingClassroom == null)
+            {
+                _updatingFolder = true;
                 txtServerFolder.Text = $"Группы_резидентов_{ExtractRoomCode(txtRoomName.Text)}";
+                _updatingFolder = false;
+            }
         };
 
         dgvComputers = new DataGridView
@@ -330,12 +339,17 @@ public sealed class InitialSetupWizardForm : Form
             Computers = computers
         };
 
-        ConfigService.SaveWizardResult(root, classroom, _existingIndex);
-        if (ConfigService.NeedsInitialSetup)
-            return;
-
-        DialogResult = DialogResult.OK;
-        Close();
+        try
+        {
+            ConfigService.SaveWizardResult(root, classroom, _existingIndex);
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Не удалось сохранить настройки кабинета:\n{ex.Message}",
+                "Ошибка сохранения", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private static string ExtractRoomCode(string value)

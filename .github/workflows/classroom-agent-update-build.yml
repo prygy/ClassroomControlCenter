@@ -4,9 +4,17 @@ on:
   push:
     branches:
       - feature/automatic-updates
+    paths:
+      - 'WorkerService1/**'
+      - 'AgentTray/**'
+      - 'ClassroomAgentInstaller/**'
   pull_request:
     branches:
       - main
+    paths:
+      - 'WorkerService1/**'
+      - 'AgentTray/**'
+      - 'ClassroomAgentInstaller/**'
   workflow_dispatch:
 
 permissions:

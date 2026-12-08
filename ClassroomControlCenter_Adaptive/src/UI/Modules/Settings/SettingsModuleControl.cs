@@ -85,8 +85,8 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 Margin = Padding.Empty
             };
             btnSaveAll = new VisibleTextButton { Text = "Сохранить", TextAlign = ContentAlignment.MiddleCenter, AutoSize = false, AutoEllipsis = false, UseMnemonic = false, FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false, BackColor = ThemeManager.AccentBlue, ForeColor = Color.White, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Cursor = Cursors.Hand, FlatAppearance = { BorderSize = 0, MouseOverBackColor = ThemeManager.AccentBlue, MouseDownBackColor = ThemeManager.AccentBlue } };
-            btnSaveAll.Size = new Size(92, 34);
-            btnSaveAll.Margin = new Padding(0, 0, 5, 0);
+            btnSaveAll.Size = new Size(82, 34);
+            btnSaveAll.Margin = new Padding(0, 0, 3, 0);
             btnSaveAll.Click += (s, e) =>
             {
                 CommitCurrentComputersGrid();
@@ -96,8 +96,8 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 _onConfigSaved?.Invoke();
                 MessageBox.Show("Настройки и списки ПК сохранены!", "Сохранено", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
-            btnWizard = ThemeManager.CreateActionButton("Мастер", Point.Empty, new Size(82, 34));
-            btnWizard.Margin = new Padding(0, 0, 5, 0);
+            btnWizard = ThemeManager.CreateActionButton("Мастер", Point.Empty, new Size(64, 34));
+            btnWizard.Margin = new Padding(0, 0, 3, 0);
             btnWizard.Click += (s, e) =>
             {
                 CommitCurrentComputersGrid();
@@ -114,8 +114,8 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 }
             };
 
-            btnExport = ThemeManager.CreateActionButton("Экспорт", Point.Empty, new Size(76, 34));
-            btnExport.Margin = new Padding(0, 0, 5, 0);
+            btnExport = ThemeManager.CreateActionButton("Экспорт", Point.Empty, new Size(60, 34));
+            btnExport.Margin = new Padding(0, 0, 3, 0);
             btnExport.Click += (s, e) =>
             {
                 CommitCurrentComputersGrid();
@@ -132,7 +132,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
                     ConfigService.ExportToFile(dialog.FileName);
             };
 
-            btnImport = ThemeManager.CreateActionButton("Импорт", Point.Empty, new Size(76, 34));
+            btnImport = ThemeManager.CreateActionButton("Импорт", Point.Empty, new Size(60, 34));
             btnImport.Margin = Padding.Empty;
             btnImport.Click += (s, e) =>
             {
@@ -171,6 +171,10 @@ public class SettingsModuleControl : UserControl, IAdminModule
 
                 try
                 {
+                    CommitCurrentComputersGrid();
+                    ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                    if (!ConfigService.Save()) return;
+
                     string backupPath = ConfigService.CreateBackup();
                     ConfigService.ReplaceCurrent(imported);
                     _onConfigSaved?.Invoke();
