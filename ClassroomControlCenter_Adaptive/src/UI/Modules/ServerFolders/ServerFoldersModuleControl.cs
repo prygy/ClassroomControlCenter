@@ -549,8 +549,7 @@ public class ServerFoldersModuleControl : UserControl, IAdminModule
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    $"Не удалось прочитать папки кабинета с сервера:
-{ex.Message}",
+                    $"Не удалось прочитать папки кабинета с сервера:\n{ex.Message}",
                     "Ошибка сканирования",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
