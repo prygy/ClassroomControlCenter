@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppLockerPolicy Version="1">
+  <RuleCollection Type="Exe" EnforcementMode="Enabled">
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000001}" Name="Allow C:\Windows\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Windows\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000002}" Name="Allow C:\Program Files\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Program Files\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000003}" Name="Allow C:\Program Files (x86)\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Program Files (x86)\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000004}" Name="Allow C:\ProgramData\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\ProgramData\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000005}" Name="Allow C:\Users\*\AppData\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Users\*\AppData\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000006}" Name="Allow \\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="\\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000007}" Name="Allow C:\Users\*\source\repos\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Users\*\source\repos\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000008}" Name="Allow D:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="D:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000009}" Name="Allow E:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="E:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000010}" Name="Allow F:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="F:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000011}" Name="Allow G:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="G:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000012}" Name="Allow H:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="H:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000013}" Name="Allow I:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="I:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000014}" Name="Allow J:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="J:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000015}" Name="Allow K:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="K:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000016}" Name="Allow L:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="L:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000017}" Name="Allow M:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="M:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000018}" Name="Allow N:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="N:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000019}" Name="Allow O:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="O:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000020}" Name="Allow P:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="P:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000021}" Name="Allow Q:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="Q:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000022}" Name="Allow R:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="R:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000023}" Name="Allow S:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="S:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000024}" Name="Allow T:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="T:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000025}" Name="Allow U:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="U:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000026}" Name="Allow V:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="V:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000027}" Name="Allow W:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="W:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000028}" Name="Allow X:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="X:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000029}" Name="Allow Y:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="Y:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000030}" Name="Allow Z:\*" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="Z:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+  </RuleCollection>
+  <RuleCollection Type="Msi" EnforcementMode="NotConfigured" />
+  <RuleCollection Type="Script" EnforcementMode="NotConfigured" />
+  <RuleCollection Type="Dll" EnforcementMode="NotConfigured" />
+  <RuleCollection Type="Appx" EnforcementMode="Enabled">
+    <FilePublisherRule Id="{2D5C9B11-7C4E-4E3A-9C51-200000000001}" Name="Allow all packaged apps" Description="Allow packaged applications" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions>
+        <FilePublisherCondition PublisherName="*" ProductName="*" BinaryName="*">
+          <BinaryVersionRange LowSection="0.0.0.0" HighSection="*" />
+        </FilePublisherCondition>
+      </Conditions>
+      <Exceptions />
+    </FilePublisherRule>
+  </RuleCollection>
+</AppLockerPolicy>
