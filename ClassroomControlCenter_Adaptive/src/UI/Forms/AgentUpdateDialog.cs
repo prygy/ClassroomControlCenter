@@ -188,6 +188,18 @@ public sealed class AgentUpdateDialog : Form
                 var result = await AgentHttpClient.SendCommandWithParametersAsync(
                     target, "Agent.Update", parameters);
 
+                // Старые агенты ещё не знают параметр force. Если для них версия новее,
+                // повторяем обычную установку без force — это всё равно обновит их.
+                if (!result.Ok &&
+                    result.Message.Contains("Недопустимые параметры", StringComparison.OrdinalIgnoreCase))
+                {
+                    parameters.Remove("force");
+                    result = await AgentHttpClient.SendCommandWithParametersAsync(
+                        target, "Agent.Update", parameters);
+                    if (result.Ok)
+                        log.AppendText("    Совместимый режим: старая версия агента приняла обычное обновление.\r\n");
+                }
+
                 if (result.Ok)
                 {
                     accepted++;
@@ -196,9 +208,11 @@ public sealed class AgentUpdateDialog : Form
                 else
                 {
                     failed++;
-                    string hint = result.Message.Contains("Недопустимые параметры", StringComparison.OrdinalIgnoreCase)
-                        ? " (агент старой версии: принудительная переустановка ещё не поддерживается)"
-                        : "";
+                    string hint = result.Message.Contains("Неизвестная команда", StringComparison.OrdinalIgnoreCase)
+                        ? " (эта версия агента не поддерживает удалённое обновление)"
+                        : result.Message.Contains("Установлена версия", StringComparison.OrdinalIgnoreCase)
+                            ? " (для переустановки той же версии нужен агент с поддержкой force)"
+                            : "";
                     log.AppendText($"    ОШИБКА: {result.Message}{hint}\r\n");
                 }
 
