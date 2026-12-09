@@ -89,126 +89,50 @@ public sealed class AppLockerModule
 
     private static void ApplyStrictPolicy()
     {
-        // Путь, из которого сейчас запущен агент
-        var ownDir = Path.GetDirectoryName(Environment.ProcessPath);
-        var ownPath = string.IsNullOrEmpty(ownDir) ? null : ownDir.TrimEnd('\\') + @"\*";
+        var policyPath = Path.Combine(AppContext.BaseDirectory, "Policies", "StrictPolicy.xml");
+        if (!File.Exists(policyPath))
+            throw new FileNotFoundException("Не найден подготовленный файл политики AppLocker.", policyPath);
 
-        var extraPaths = new List<string>
-        {
-            @"C:\Program Files\ClassroomAgent\*",
-            @"C:\ProgramData\ClassroomAgent\*",
-            @"C:\Users\*\source\repos\*"
-        };
-
-        if (ownPath != null)
-            extraPaths.Add(ownPath);
-
-        extraPaths = extraPaths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
-        // Формируем строку дополнительных путей для PowerShell
-        var extraPathsPs = string.Join(", ", extraPaths.Select(p => "'" + p.Replace("'", "''") + "'"));
-
-        // Скрипт без C#-интерполяции. Плейсхолдер __EXTRA_PATHS__ заменим.
         var script = """
             $ErrorActionPreference = 'Stop'
-            $d = 'C:\ProgramData\AppLockerAdmin'
-            if (!(Test-Path $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
-
-            try { [xml]$x = Get-AppLockerPolicy -Local -Xml }
-            catch {
-                [xml]$x = '<AppLockerPolicy Version="1"><RuleCollection Type="Exe" EnforcementMode="NotConfigured"/><RuleCollection Type="Msi" EnforcementMode="NotConfigured"/><RuleCollection Type="Script" EnforcementMode="NotConfigured"/><RuleCollection Type="Dll" EnforcementMode="NotConfigured"/><RuleCollection Type="Appx" EnforcementMode="NotConfigured"/></AppLockerPolicy>'
+            $policyPath = '__POLICY_PATH__'
+            $adminDir = 'C:\ProgramData\ClassroomAgent\Policies'
+            if (!(Test-Path -LiteralPath $policyPath -PathType Leaf)) {
+                throw "Не найден файл политики: $policyPath"
             }
 
-            # Пустая локальная политика может не содержать ни одной RuleCollection.
-            # Создаём все коллекции, прежде чем добавлять правила.
-            foreach ($type in @('Exe', 'Msi', 'Script', 'Dll', 'Appx')) {
-                $existing = $x.DocumentElement.SelectSingleNode("RuleCollection[@Type='$type']")
-                if ($null -eq $existing) {
-                    $collection = $x.CreateElement('RuleCollection')
-                    $collection.SetAttribute('Type', $type)
-                    $collection.SetAttribute('EnforcementMode', 'NotConfigured')
-                    [void]$x.DocumentElement.AppendChild($collection)
-                }
+            [xml]$policy = Get-Content -LiteralPath $policyPath -Raw
+            $exe = @($policy.AppLockerPolicy.RuleCollection | Where-Object { $_.Type -eq 'Exe' }) | Select-Object -First 1
+            $appx = @($policy.AppLockerPolicy.RuleCollection | Where-Object { $_.Type -eq 'Appx' }) | Select-Object -First 1
+            if ($null -eq $exe -or $exe.GetAttribute('EnforcementMode') -ne 'Enabled' -or $exe.ChildNodes.Count -eq 0) {
+                throw 'Подготовленный XML не содержит включённые правила EXE.'
+            }
+            if ($null -eq $appx -or $appx.GetAttribute('EnforcementMode') -ne 'Enabled' -or $appx.ChildNodes.Count -eq 0) {
+                throw 'Подготовленный XML не содержит включённые правила Appx.'
             }
 
-            $cs = $x.AppLockerPolicy.RuleCollection
-            foreach ($c in $cs) {
-                if ($c.Type -eq 'Exe' -or $c.Type -eq 'Appx') {
-                    $c.SetAttribute('EnforcementMode', 'Enabled')
-                    while ($c.HasChildNodes) { [void]$c.RemoveChild($c.FirstChild) }
-                } else {
-                    $c.SetAttribute('EnforcementMode', 'NotConfigured')
-                }
+            if (!(Test-Path -LiteralPath $adminDir)) {
+                New-Item -ItemType Directory -Path $adminDir -Force | Out-Null
             }
 
-            $paths = @(
-                'C:\Windows\*',
-                'C:\Program Files\*',
-                'C:\Program Files (x86)\*',
-                'C:\ProgramData\*',
-                'C:\Users\*\AppData\*',
-                '\\*'
-            )
-            $paths += @(__EXTRA_PATHS__)
+            Set-Service -Name AppIDSvc -StartupType Automatic
+            Start-Service -Name AppIDSvc -ErrorAction Stop
+            Set-AppLockerPolicy -XmlPolicy $policyPath
 
-            Get-CimInstance Win32_LogicalDisk -ErrorAction SilentlyContinue |
-                Where-Object { $_.DriveType -eq 3 -and $_.DeviceID -ne 'C:' } |
-                ForEach-Object { $paths += ($_.DeviceID + '\*') }
-
-            $paths = $paths | Select-Object -Unique
-
-            $exeCol = $cs | Where-Object Type -eq 'Exe'
-            foreach ($q in $paths) {
-                $r = $x.CreateElement('FilePathRule', $x.DocumentElement.NamespaceURI)
-                $r.SetAttribute('Id', [guid]::NewGuid().ToString())
-                $r.SetAttribute('Name', ('Разрешено: ' + $q))
-                $r.SetAttribute('Description', 'Разрешённый путь')
-                $r.SetAttribute('UserOrGroupSid', 'S-1-1-0')
-                $r.SetAttribute('Action', 'Allow')
-                $cnd = $x.CreateElement('Conditions', $x.DocumentElement.NamespaceURI)
-                $f = $x.CreateElement('FilePathCondition', $x.DocumentElement.NamespaceURI)
-                $f.SetAttribute('Path', $q)
-                [void]$cnd.AppendChild($f)
-                [void]$r.AppendChild($cnd)
-                [void]$r.AppendChild($x.CreateElement('Exceptions', $x.DocumentElement.NamespaceURI))
-                [void]$exeCol.AppendChild($r)
-            }
-
-            $appxCol = $cs | Where-Object Type -eq 'Appx'
-            $ar = $x.CreateElement('FilePublisherRule', $x.DocumentElement.NamespaceURI)
-            $ar.SetAttribute('Id', [guid]::NewGuid().ToString())
-            $ar.SetAttribute('Name', 'Разрешить все упакованные приложения')
-            $ar.SetAttribute('Description', 'Защита UWP')
-            $ar.SetAttribute('UserOrGroupSid', 'S-1-1-0')
-            $ar.SetAttribute('Action', 'Allow')
-            $ac = $x.CreateElement('Conditions', $x.DocumentElement.NamespaceURI)
-            $af = $x.CreateElement('FilePublisherCondition', $x.DocumentElement.NamespaceURI)
-            $af.SetAttribute('PublisherName', '*')
-            $af.SetAttribute('ProductName', '*')
-            $af.SetAttribute('BinaryName', '*')
-            $ab = $x.CreateElement('BinaryVersionRange', $x.DocumentElement.NamespaceURI)
-            $ab.SetAttribute('LowSection', '*')
-            $ab.SetAttribute('HighSection', '*')
-            [void]$af.AppendChild($ab)
-            [void]$ac.AppendChild($af)
-            [void]$ar.AppendChild($ac)
-            [void]$ar.AppendChild($x.CreateElement('Exceptions', $x.DocumentElement.NamespaceURI))
-            [void]$appxCol.AppendChild($ar)
-
-            $p = Join-Path $d 'StrictPolicy.xml'
-            $x.Save($p)
-            Set-AppLockerPolicy -XmlPolicy $p
-
-            # Проверяем, что Windows действительно сохранила локальные правила.
             [xml]$verified = Get-AppLockerPolicy -Local -Xml
-            $verifiedExe = $verified.AppLockerPolicy.RuleCollection | Where-Object Type -eq 'Exe'
-            if ($null -eq $verifiedExe -or $verifiedExe.EnforcementMode -ne 'Enabled' -or @($verifiedExe.ChildNodes).Count -eq 0) {
-                throw 'Windows не сохранила правила EXE в локальной политике AppLocker.'
+            $verifiedExe = @($verified.AppLockerPolicy.RuleCollection | Where-Object { $_.Type -eq 'Exe' }) | Select-Object -First 1
+            $verifiedAppx = @($verified.AppLockerPolicy.RuleCollection | Where-Object { $_.Type -eq 'Appx' }) | Select-Object -First 1
+            if ($null -eq $verifiedExe -or $verifiedExe.GetAttribute('EnforcementMode') -ne 'Enabled' -or $verifiedExe.ChildNodes.Count -eq 0) {
+                throw 'Windows не сохранила включённые правила EXE в локальной политике AppLocker.'
             }
+            if ($null -eq $verifiedAppx -or $verifiedAppx.GetAttribute('EnforcementMode') -ne 'Enabled' -or $verifiedAppx.ChildNodes.Count -eq 0) {
+                throw 'Windows не сохранила включённые правила Appx в локальной политике AppLocker.'
+            }
+
+            Copy-Item -LiteralPath $policyPath -Destination (Join-Path $adminDir 'AppliedStrictPolicy.xml') -Force
             """;
 
-        script = script.Replace("__EXTRA_PATHS__", extraPathsPs);
-
+        script = script.Replace("__POLICY_PATH__", policyPath.Replace("'", "''"));
         RunPowerShell(script);
     }
 
@@ -216,32 +140,37 @@ public sealed class AppLockerModule
     {
         var script = """
             $ErrorActionPreference = 'Stop'
-            $d = 'C:\ProgramData\AppLockerAdmin'
-            if (!(Test-Path $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+            $adminDir = 'C:\ProgramData\ClassroomAgent\Policies'
+            if (!(Test-Path -LiteralPath $adminDir)) {
+                New-Item -ItemType Directory -Path $adminDir -Force | Out-Null
+            }
 
-            try { [xml]$x = Get-AppLockerPolicy -Local -Xml }
+            try { [xml]$policy = Get-AppLockerPolicy -Local -Xml }
             catch {
-                [xml]$x = '<AppLockerPolicy Version="1"><RuleCollection Type="Exe" EnforcementMode="NotConfigured"/><RuleCollection Type="Msi" EnforcementMode="NotConfigured"/><RuleCollection Type="Script" EnforcementMode="NotConfigured"/><RuleCollection Type="Dll" EnforcementMode="NotConfigured"/><RuleCollection Type="Appx" EnforcementMode="NotConfigured"/></AppLockerPolicy>'
+                [xml]$policy = '<AppLockerPolicy Version="1"><RuleCollection Type="Exe" EnforcementMode="NotConfigured"/><RuleCollection Type="Msi" EnforcementMode="NotConfigured"/><RuleCollection Type="Script" EnforcementMode="NotConfigured"/><RuleCollection Type="Dll" EnforcementMode="NotConfigured"/><RuleCollection Type="Appx" EnforcementMode="NotConfigured"/></AppLockerPolicy>'
             }
 
             foreach ($type in @('Exe', 'Msi', 'Script', 'Dll', 'Appx')) {
-                $existing = $x.DocumentElement.SelectSingleNode("RuleCollection[@Type='$type']")
-                if ($null -eq $existing) {
-                    $collection = $x.CreateElement('RuleCollection')
+                $collection = $policy.DocumentElement.SelectSingleNode("RuleCollection[@Type='$type']")
+                if ($null -eq $collection) {
+                    $collection = $policy.CreateElement('RuleCollection')
                     $collection.SetAttribute('Type', $type)
-                    $collection.SetAttribute('EnforcementMode', 'NotConfigured')
-                    [void]$x.DocumentElement.AppendChild($collection)
+                    [void]$policy.DocumentElement.AppendChild($collection)
                 }
+                $collection.SetAttribute('EnforcementMode', 'NotConfigured')
+                while ($collection.HasChildNodes) { [void]$collection.RemoveChild($collection.FirstChild) }
             }
 
-            foreach ($c in $x.AppLockerPolicy.RuleCollection) {
-                $c.SetAttribute('EnforcementMode', 'NotConfigured')
-                while ($c.HasChildNodes) { [void]$c.RemoveChild($c.FirstChild) }
-            }
+            $clearPath = Join-Path $adminDir 'ClearedPolicy.xml'
+            $policy.Save($clearPath)
+            Set-AppLockerPolicy -XmlPolicy $clearPath
 
-            $p = Join-Path $d 'ClearedPolicy.xml'
-            $x.Save($p)
-            Set-AppLockerPolicy -XmlPolicy $p
+            [xml]$verified = Get-AppLockerPolicy -Local -Xml
+            $verifiedExe = @($verified.AppLockerPolicy.RuleCollection | Where-Object { $_.Type -eq 'Exe' }) | Select-Object -First 1
+            if ($null -ne $verifiedExe -and
+                ($verifiedExe.GetAttribute('EnforcementMode') -ne 'NotConfigured' -or $verifiedExe.ChildNodes.Count -ne 0)) {
+                throw 'Windows не подтвердила отключение правил EXE AppLocker.'
+            }
             """;
 
         RunPowerShell(script);
@@ -262,16 +191,27 @@ public sealed class AppLockerModule
             StandardErrorEncoding = Encoding.UTF8
         };
 
-        using var p = Process.Start(psi)!;
-        p.StandardInput.Write(script);
-        p.StandardInput.Close();
+        using var process = Process.Start(psi)
+            ?? throw new InvalidOperationException("Не удалось запустить PowerShell.");
 
-        var output = p.StandardOutput.ReadToEnd();
-        var error = p.StandardError.ReadToEnd();
-        p.WaitForExit(30000);
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        process.StandardInput.Write(script);
+        process.StandardInput.Close();
 
-        if (p.ExitCode != 0)
-            throw new InvalidOperationException($"PowerShell ошибка (код {p.ExitCode}): {error}\n{output}");
+        if (!process.WaitForExit(60000))
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            throw new TimeoutException("Применение политики AppLocker превысило 60 секунд.");
+        }
+
+        Task.WaitAll(outputTask, errorTask);
+        string output = outputTask.Result;
+        string error = errorTask.Result;
+
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException(
+                $"PowerShell ошибка (код {process.ExitCode}): {error}\n{output}");
     }
 
     private static void Run(string fileName, string arguments)
