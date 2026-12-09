@@ -59,7 +59,7 @@ public sealed class AppLockerModule
         var psi = new ProcessStartInfo
         {
             FileName = "powershell.exe",
-            Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"Get-AppLockerPolicy -Local -Xml\"",
+            Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-AppLockerPolicy -Local -Xml\"",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -101,7 +101,9 @@ public sealed class AppLockerModule
                 throw "Не найден файл политики: $policyPath"
             }
 
-            [xml]$policy = Get-Content -LiteralPath $policyPath -Raw
+            $policy = New-Object System.Xml.XmlDocument
+            $policy.PreserveWhitespace = $true
+            $policy.Load($policyPath)
             $exe = @($policy.AppLockerPolicy.RuleCollection | Where-Object { $_.Type -eq 'Exe' }) | Select-Object -First 1
             $appx = @($policy.AppLockerPolicy.RuleCollection | Where-Object { $_.Type -eq 'Appx' }) | Select-Object -First 1
             if ($null -eq $exe -or $exe.GetAttribute('EnforcementMode') -ne 'Enabled' -or $exe.ChildNodes.Count -eq 0) {
@@ -178,6 +180,9 @@ public sealed class AppLockerModule
 
     private static void RunPowerShell(string script)
     {
+        // Force UTF-8 for PowerShell output/errors so Russian diagnostics stay readable.
+        script = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)\r\n" + script;
+
         var psi = new ProcessStartInfo
         {
             FileName = "powershell.exe",
