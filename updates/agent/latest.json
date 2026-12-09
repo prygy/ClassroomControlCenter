@@ -2,6 +2,6 @@
   "enabled": true,
   "version": "1.0.9.5",
   "downloadUrl": "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-agent-v1.0.9.5/ClassroomAgent-Setup.exe",
-  "sha256": "60a1d762bfc935ad1aedda094be143ee223667659c808b04f31e80ad5b251a99",
+  "sha256": "2227a3bf4af9ed792a385c0b32f42176ba37fde7693e0bf3d1da06318f4b5dc4",
   "releaseNotes": "ClassroomAgent  обновлены агент и трей; сборка выполняется без использования старых bin/obj и publish-файлов."
 }
