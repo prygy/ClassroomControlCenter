@@ -29,6 +29,7 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
     private readonly ComboBox cmbFilter = new();
     private readonly Button btnRefresh = new();
     private readonly Button btnAgentUpdate = new();
+    private readonly Button btnAgentInstall = new();
     private readonly Button btnLock = new();
     private readonly Button btnUnlock = new();
     private readonly ProgressBar progress = new();
@@ -117,13 +118,14 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         var toolsPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
+            ColumnCount = 4,
             RowCount = 1,
             BackColor = Color.Transparent,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
         toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170F));
         toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190F));
         toolsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135F));
         toolsPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
@@ -153,9 +155,23 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         btnAgentUpdate.Cursor = Cursors.Hand;
         btnAgentUpdate.Click += async (_, _) => await CheckAgentUpdatesAsync();
 
+        btnAgentInstall.Text = "↓  Установить Agent";
+        btnAgentInstall.Dock = DockStyle.Fill;
+        btnAgentInstall.Margin = new Padding(0, 4, 8, 4);
+        btnAgentInstall.FlatStyle = FlatStyle.Flat;
+        btnAgentInstall.FlatAppearance.BorderSize = 1;
+        btnAgentInstall.FlatAppearance.BorderColor = ThemeManager.BorderSubtle;
+        btnAgentInstall.UseVisualStyleBackColor = false;
+        btnAgentInstall.BackColor = ThemeManager.BgCard;
+        btnAgentInstall.ForeColor = ThemeManager.TextPrimary;
+        btnAgentInstall.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        btnAgentInstall.Cursor = Cursors.Hand;
+        btnAgentInstall.Click += (_, _) => OpenManualAgentUpdateDialog();
+
         toolsPanel.Controls.Add(new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent }, 0, 0);
         toolsPanel.Controls.Add(btnAgentUpdate, 1, 0);
-        toolsPanel.Controls.Add(btnRefresh, 2, 0);
+        toolsPanel.Controls.Add(btnAgentInstall, 2, 0);
+        toolsPanel.Controls.Add(btnRefresh, 3, 0);
         toolbar.Controls.Add(heading, 0, 0);
         toolbar.Controls.Add(toolsPanel, 0, 1);
 
@@ -321,21 +337,27 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         {
             toolsPanelRef.ColumnStyles[1].Width = 42;
             toolsPanelRef.ColumnStyles[2].Width = 42;
+            toolsPanelRef.ColumnStyles[3].Width = 42;
             btnAgentUpdate.Text = "⇧";
+            btnAgentInstall.Text = "↓";
             btnRefresh.Text = "↻";
         }
         else if (available < 680)
         {
             toolsPanelRef.ColumnStyles[1].Width = 42;
-            toolsPanelRef.ColumnStyles[2].Width = 125;
+            toolsPanelRef.ColumnStyles[2].Width = 42;
+            toolsPanelRef.ColumnStyles[3].Width = 125;
             btnAgentUpdate.Text = "⇧";
+            btnAgentInstall.Text = "↓";
             btnRefresh.Text = "↻  Обновить";
         }
         else
         {
-            toolsPanelRef.ColumnStyles[1].Width = 190;
-            toolsPanelRef.ColumnStyles[2].Width = 135;
+            toolsPanelRef.ColumnStyles[1].Width = 170;
+            toolsPanelRef.ColumnStyles[2].Width = 190;
+            toolsPanelRef.ColumnStyles[3].Width = 135;
             btnAgentUpdate.Text = "⇧  Обновить агенты";
+            btnAgentInstall.Text = "↓  Установить Agent";
             btnRefresh.Text = "↻  Обновить";
         }
     }
@@ -430,6 +452,10 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
 
         ThemeManager.StyleButton(btnRefresh, ThemeManager.AccentBlue, Color.White);
         ThemeManager.StyleButton(btnLock, ThemeManager.AccentRed, Color.White);
+        btnAgentInstall.BackColor = ThemeManager.BgCard;
+        btnAgentInstall.ForeColor = ThemeManager.TextPrimary;
+        btnAgentInstall.FlatAppearance.BorderColor = ThemeManager.BorderSubtle;
+        btnAgentInstall.FlatAppearance.MouseOverBackColor = ThemeManager.BgHover;
         ThemeManager.StyleButton(btnUnlock, ThemeManager.AccentGreen, Color.White);
         btnAgentUpdate.BackColor = ThemeManager.BgCard;
         btnAgentUpdate.ForeColor = ThemeManager.TextPrimary;
@@ -530,6 +556,20 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
             SetBusyState(false);
             UpdateSelectedComputer();
         }
+    }
+
+    private void OpenManualAgentUpdateDialog()
+    {
+        var classroom = ConfigService.GetSelectedClassroom();
+        if (classroom == null || classroom.Computers.Count == 0)
+        {
+            MessageBox.Show(this, "В выбранном кабинете нет компьютеров.", "Установка Agent",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var dialog = new AgentUpdateDialog(classroom.Computers);
+        dialog.ShowDialog(this);
     }
 
     private async Task CheckAgentUpdatesAsync()
