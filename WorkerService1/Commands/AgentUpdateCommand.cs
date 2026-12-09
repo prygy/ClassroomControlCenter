@@ -29,7 +29,7 @@ public sealed class AgentUpdateCommand(ILogger<AgentUpdateCommand> logger) : ICo
     public IReadOnlySet<string> AllowedParameters { get; } =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "downloadUrl", "sha256", "version"
+            "downloadUrl", "sha256", "version", "force"
         };
 
     public async Task<CommandResult> ExecuteAsync(
@@ -51,9 +51,14 @@ public sealed class AgentUpdateCommand(ILogger<AgentUpdateCommand> logger) : ICo
             !Version.TryParse(versionText, out var targetVersion))
             return new(false, "Не указана корректная версия обновления.");
 
+        bool force = parameters.TryGetValue("force", out string? forceText) &&
+            bool.TryParse(forceText, out bool forceValue) && forceValue;
+
         Version currentVersion = typeof(AgentUpdateCommand).Assembly.GetName().Version ?? new Version(0, 0);
-        if (targetVersion <= currentVersion)
-            return new(false, $"Установлена версия {currentVersion}; обновление {targetVersion} не новее.");
+        if (targetVersion < currentVersion)
+            return new(false, $"Нельзя установить более старую версию {targetVersion}; уже установлена {currentVersion}.");
+        if (targetVersion == currentVersion && !force)
+            return new(false, $"Установлена версия {currentVersion}. Для принудительной переустановки передайте force=true.");
 
         Directory.CreateDirectory(UpdatesDirectory);
         string installerPath = Path.Combine(UpdatesDirectory, InstallerFileName);
