@@ -1,124 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
 <AppLockerPolicy Version="1">
   <RuleCollection Type="Exe" EnforcementMode="Enabled">
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000001}" Name="Разрешить: C:\Windows\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000001}" Name="Allow: Windows" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="C:\Windows\*" /></Conditions>
       <Exceptions />
     </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000002}" Name="Разрешить: C:\Program Files\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000002}" Name="Allow: Program Files" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="C:\Program Files\*" /></Conditions>
       <Exceptions />
     </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000003}" Name="Разрешить: C:\Program Files (x86)\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000003}" Name="Allow: Program Files x86" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="C:\Program Files (x86)\*" /></Conditions>
       <Exceptions />
     </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000004}" Name="Разрешить: C:\ProgramData\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000004}" Name="Allow: ProgramData" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="C:\ProgramData\*" /></Conditions>
       <Exceptions />
     </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000005}" Name="Разрешить: C:\Users\*\AppData\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000005}" Name="Allow: User AppData" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="C:\Users\*\AppData\*" /></Conditions>
       <Exceptions />
     </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000006}" Name="Разрешить: \\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000006}" Name="Allow: Network paths" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="\\*" /></Conditions>
       <Exceptions />
     </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000007}" Name="Разрешить: C:\Users\*\source\repos\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000007}" Name="Allow: ClassroomAgent" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Program Files\ClassroomAgent\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000008}" Name="Allow: ClassroomAgent data" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\ProgramData\ClassroomAgent\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000009}" Name="Allow: Source repos" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="C:\Users\*\source\repos\*" /></Conditions>
       <Exceptions />
     </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000008}" Name="Разрешить: D:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000010}" Name="Allow: Drive D" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="D:\*" /></Conditions>
       <Exceptions />
     </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000009}" Name="Разрешить: E:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-100000000011}" Name="Allow: Drive E" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions><FilePathCondition Path="E:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000010}" Name="Разрешить: F:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="F:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000011}" Name="Разрешить: G:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="G:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000012}" Name="Разрешить: H:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="H:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000013}" Name="Разрешить: I:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="I:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000014}" Name="Разрешить: J:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="J:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000015}" Name="Разрешить: K:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="K:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000016}" Name="Разрешить: L:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="L:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000017}" Name="Разрешить: M:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="M:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000018}" Name="Разрешить: N:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="N:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000019}" Name="Разрешить: O:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="O:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000020}" Name="Разрешить: P:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="P:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000021}" Name="Разрешить: Q:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="Q:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000022}" Name="Разрешить: R:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="R:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000023}" Name="Разрешить: S:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="S:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000024}" Name="Разрешить: T:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="T:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000025}" Name="Разрешить: U:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="U:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000026}" Name="Разрешить: V:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="V:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000027}" Name="Разрешить: W:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="W:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000028}" Name="Разрешить: X:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="X:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000029}" Name="Разрешить: Y:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="Y:\*" /></Conditions>
-      <Exceptions />
-    </FilePathRule>
-    <FilePathRule Id="{2D5C9B11-7C4E-4E3A-9C51-000000000030}" Name="Разрешить: Z:\*" Description="Разрешённый путь для исполняемых файлов" UserOrGroupSid="S-1-1-0" Action="Allow">
-      <Conditions><FilePathCondition Path="Z:\*" /></Conditions>
       <Exceptions />
     </FilePathRule>
   </RuleCollection>
@@ -126,7 +50,7 @@
   <RuleCollection Type="Script" EnforcementMode="NotConfigured" />
   <RuleCollection Type="Dll" EnforcementMode="NotConfigured" />
   <RuleCollection Type="Appx" EnforcementMode="Enabled">
-    <FilePublisherRule Id="{2D5C9B11-7C4E-4E3A-9C51-200000000001}" Name="Разрешить все пакетные приложения" Description="Разрешение запуска пакетных приложений" UserOrGroupSid="S-1-1-0" Action="Allow">
+    <FilePublisherRule Id="{2D5C9B11-7C4E-4E3A-9C51-200000000001}" Name="Allow all packaged apps" Description="Allow packaged applications" UserOrGroupSid="S-1-1-0" Action="Allow">
       <Conditions>
         <FilePublisherCondition PublisherName="*" ProductName="*" BinaryName="*">
           <BinaryVersionRange LowSection="0.0.0.0" HighSection="*" />
