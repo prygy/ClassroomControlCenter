@@ -8,6 +8,7 @@ public sealed class AgentUpdateDialog : Form
     private readonly CheckedListBox computers = new();
     private readonly TextBox log = new();
     private readonly Button startButton = new();
+    private readonly Button forceButton = new();
     private readonly CheckBox selectAll = new();
 
     public AgentUpdateDialog(IReadOnlyList<ComputerEntry> classroomComputers)
@@ -57,17 +58,40 @@ public sealed class AgentUpdateDialog : Form
         computers.Items.AddRange(classroomComputers.Cast<object>().ToArray());
         root.Controls.Add(computers, 0, 2);
 
-        startButton.Text = "Проверить обновления выбранных ПК";
-        startButton.Dock = DockStyle.Right;
-        startButton.Width = 280;
+        var buttonsPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            BackColor = Color.Transparent,
+            Padding = new Padding(0, 4, 0, 4)
+        };
+
+        startButton.Text = "Проверить обновления";
+        startButton.Width = 230;
         startButton.Height = 38;
         startButton.BackColor = Color.FromArgb(37, 99, 235);
         startButton.ForeColor = Color.White;
         startButton.FlatStyle = FlatStyle.Flat;
         startButton.FlatAppearance.BorderSize = 0;
         startButton.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        startButton.Margin = new Padding(6, 0, 0, 0);
         startButton.Click += async (_, _) => await CheckUpdatesAsync();
-        root.Controls.Add(startButton, 0, 3);
+
+        forceButton.Text = "Скачать и установить актуальную версию";
+        forceButton.Width = 310;
+        forceButton.Height = 38;
+        forceButton.BackColor = Color.FromArgb(22, 163, 74);
+        forceButton.ForeColor = Color.White;
+        forceButton.FlatStyle = FlatStyle.Flat;
+        forceButton.FlatAppearance.BorderSize = 0;
+        forceButton.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        forceButton.Margin = new Padding(6, 0, 0, 0);
+        forceButton.Click += async (_, _) => await ForceInstallLatestAsync();
+
+        buttonsPanel.Controls.Add(startButton);
+        buttonsPanel.Controls.Add(forceButton);
+        root.Controls.Add(buttonsPanel, 0, 3);
 
         log.Dock = DockStyle.Fill;
         log.Multiline = true;
@@ -95,6 +119,107 @@ public sealed class AgentUpdateDialog : Form
         await using var stream = await response.Content.ReadAsStreamAsync();
         return await JsonSerializer.DeserializeAsync<LatestAgentManifest>(
             stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+    }
+
+
+    private async Task ForceInstallLatestAsync()
+    {
+        var selected = computers.CheckedItems.Cast<ComputerEntry>().ToList();
+        if (selected.Count == 0)
+        {
+            MessageBox.Show(this, "Выберите хотя бы один компьютер.", "Установка Agent",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        LatestAgentManifest? manifest;
+        try
+        {
+            manifest = await ReadLatestManifestAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Не удалось получить манифест обновлений:\n{ex.Message}",
+                "Установка Agent", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (manifest is null || !manifest.Enabled ||
+            !Version.TryParse(manifest.Version, out _) ||
+            string.IsNullOrWhiteSpace(manifest.DownloadUrl) ||
+            string.IsNullOrWhiteSpace(manifest.Sha256))
+        {
+            MessageBox.Show(this, "Манифест обновлений отключён или содержит некорректные данные.",
+                "Установка Agent", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        var confirm = MessageBox.Show(this,
+            $"Принудительно скачать и установить ClassroomAgent {manifest.Version} на {selected.Count} выбранных ПК?\n\n" +
+            "Даже если установлена эта же версия, агент будет переустановлен. Во время установки служба ClassroomAgent перезапустится.",
+            "Подтверждение переустановки",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+        if (confirm != DialogResult.Yes) return;
+
+        startButton.Enabled = false;
+        forceButton.Enabled = false;
+        selectAll.Enabled = false;
+        computers.Enabled = false;
+        log.Clear();
+
+        int accepted = 0;
+        int failed = 0;
+        try
+        {
+            for (int i = 0; i < selected.Count; i++)
+            {
+                var pc = selected[i];
+                string target = string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.HostName : pc.IpAddress;
+                log.AppendText($"[{DateTime.Now:HH:mm:ss}] {pc.DisplayName} ({target}) — отправка установки {manifest.Version}...\r\n");
+
+                var parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["version"] = manifest.Version,
+                    ["downloadUrl"] = manifest.DownloadUrl,
+                    ["sha256"] = manifest.Sha256,
+                    ["force"] = "true"
+                };
+
+                var result = await AgentHttpClient.SendCommandWithParametersAsync(
+                    target, "Agent.Update", parameters);
+
+                if (result.Ok)
+                {
+                    accepted++;
+                    log.AppendText($"    ПРИНЯТО: {result.Message}\r\n");
+                }
+                else
+                {
+                    failed++;
+                    string hint = result.Message.Contains("Недопустимые параметры", StringComparison.OrdinalIgnoreCase)
+                        ? " (агент старой версии: принудительная переустановка ещё не поддерживается)"
+                        : "";
+                    log.AppendText($"    ОШИБКА: {result.Message}{hint}\r\n");
+                }
+
+                if (i < selected.Count - 1)
+                    await Task.Delay(Random.Shared.Next(1000, 2001));
+            }
+
+            log.AppendText($"\r\nЗапросы завершены. Принято агентами: {accepted}; ошибок: {failed}.\r\n");
+            log.AppendText("Принятый запрос означает, что агент начал подготовку установки, а не подтверждение её завершения. После перезапуска проверьте версии на вкладке обзора.\r\n");
+        }
+        catch (Exception ex)
+        {
+            log.AppendText($"\r\nОШИБКА: {ex.Message}\r\n");
+        }
+        finally
+        {
+            startButton.Enabled = true;
+            forceButton.Enabled = true;
+            selectAll.Enabled = true;
+            computers.Enabled = true;
+        }
     }
 
     private async Task CheckUpdatesAsync()
