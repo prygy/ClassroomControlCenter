@@ -14,9 +14,6 @@ public sealed class AppLockerModule
 
     public void Apply(bool block)
     {
-        using (var state = Registry.LocalMachine.CreateSubKey(StateKey))
-            state.SetValue(StateValue, block ? 1 : 0, RegistryValueKind.DWord);
-
         EnsureServiceRunning();
         Directory.CreateDirectory(AdminDir);
 
@@ -45,6 +42,10 @@ public sealed class AppLockerModule
             ApplyStrictPolicy();
         else
             ApplyClearedPolicy();
+
+        // Состояние записываем только после успешного применения политики.
+        using (var state = Registry.LocalMachine.CreateSubKey(StateKey))
+            state.SetValue(StateValue, block ? 1 : 0, RegistryValueKind.DWord);
     }
 
     private static void EnsureServiceRunning()
@@ -118,6 +119,18 @@ public sealed class AppLockerModule
                 [xml]$x = '<AppLockerPolicy Version="1"><RuleCollection Type="Exe" EnforcementMode="NotConfigured"/><RuleCollection Type="Msi" EnforcementMode="NotConfigured"/><RuleCollection Type="Script" EnforcementMode="NotConfigured"/><RuleCollection Type="Dll" EnforcementMode="NotConfigured"/><RuleCollection Type="Appx" EnforcementMode="NotConfigured"/></AppLockerPolicy>'
             }
 
+            # Пустая локальная политика может не содержать ни одной RuleCollection.
+            # Создаём все коллекции, прежде чем добавлять правила.
+            foreach ($type in @('Exe', 'Msi', 'Script', 'Dll', 'Appx')) {
+                $existing = $x.DocumentElement.SelectSingleNode("RuleCollection[@Type='$type']")
+                if ($null -eq $existing) {
+                    $collection = $x.CreateElement('RuleCollection')
+                    $collection.SetAttribute('Type', $type)
+                    $collection.SetAttribute('EnforcementMode', 'NotConfigured')
+                    [void]$x.DocumentElement.AppendChild($collection)
+                }
+            }
+
             $cs = $x.AppLockerPolicy.RuleCollection
             foreach ($c in $cs) {
                 if ($c.Type -eq 'Exe' -or $c.Type -eq 'Appx') {
@@ -185,6 +198,13 @@ public sealed class AppLockerModule
             $p = Join-Path $d 'StrictPolicy.xml'
             $x.Save($p)
             Set-AppLockerPolicy -XmlPolicy $p
+
+            # Проверяем, что Windows действительно сохранила локальные правила.
+            [xml]$verified = Get-AppLockerPolicy -Local -Xml
+            $verifiedExe = $verified.AppLockerPolicy.RuleCollection | Where-Object Type -eq 'Exe'
+            if ($null -eq $verifiedExe -or $verifiedExe.EnforcementMode -ne 'Enabled' -or @($verifiedExe.ChildNodes).Count -eq 0) {
+                throw 'Windows не сохранила правила EXE в локальной политике AppLocker.'
+            }
             """;
 
         script = script.Replace("__EXTRA_PATHS__", extraPathsPs);
@@ -202,6 +222,16 @@ public sealed class AppLockerModule
             try { [xml]$x = Get-AppLockerPolicy -Local -Xml }
             catch {
                 [xml]$x = '<AppLockerPolicy Version="1"><RuleCollection Type="Exe" EnforcementMode="NotConfigured"/><RuleCollection Type="Msi" EnforcementMode="NotConfigured"/><RuleCollection Type="Script" EnforcementMode="NotConfigured"/><RuleCollection Type="Dll" EnforcementMode="NotConfigured"/><RuleCollection Type="Appx" EnforcementMode="NotConfigured"/></AppLockerPolicy>'
+            }
+
+            foreach ($type in @('Exe', 'Msi', 'Script', 'Dll', 'Appx')) {
+                $existing = $x.DocumentElement.SelectSingleNode("RuleCollection[@Type='$type']")
+                if ($null -eq $existing) {
+                    $collection = $x.CreateElement('RuleCollection')
+                    $collection.SetAttribute('Type', $type)
+                    $collection.SetAttribute('EnforcementMode', 'NotConfigured')
+                    [void]$x.DocumentElement.AppendChild($collection)
+                }
             }
 
             foreach ($c in $x.AppLockerPolicy.RuleCollection) {
