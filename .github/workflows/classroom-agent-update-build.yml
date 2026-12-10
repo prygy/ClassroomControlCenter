@@ -152,7 +152,7 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub prerelease for agent updater
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || github.ref_name == 'feature/automatic-updates'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: classroom-agent-v${{ env.AGENT_VERSION }}
@@ -166,7 +166,7 @@ jobs:
             ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe.sha256.txt
 
       - name: Update auto-update manifest
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || github.ref_name == 'feature/automatic-updates'
         shell: pwsh
         run: |
           $installer = "ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe"
