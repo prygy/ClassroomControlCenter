@@ -6,9 +6,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ClassroomAgentTray</AssemblyName>
-    <Version>1.0.9.10</Version>
-    <AssemblyVersion>1.0.9.10</AssemblyVersion>
-    <FileVersion>1.0.9.10</FileVersion>
+    <Version>1.0.9.11</Version>
+    <AssemblyVersion>1.0.9.11</AssemblyVersion>
+    <FileVersion>1.0.9.11</FileVersion>
     <RootNamespace>ClassroomAgentTray</RootNamespace>
   </PropertyGroup>
 </Project>
