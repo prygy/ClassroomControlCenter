@@ -4,9 +4,9 @@
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<AssemblyName>ClassroomAgent</AssemblyName>
-		<Version>1.0.9.6</Version>
-		<AssemblyVersion>1.0.9.6</AssemblyVersion>
-		<FileVersion>1.0.9.6</FileVersion>
+		<Version>1.0.9.7</Version>
+		<AssemblyVersion>1.0.9.7</AssemblyVersion>
+		<FileVersion>1.0.9.7</FileVersion>
 		<RootNamespace>ClassroomAgent</RootNamespace>
 	</PropertyGroup>
 	<ItemGroup>
