@@ -100,7 +100,7 @@ public static class AgentHttpClient
         try
         {
             using var response = await Http.GetAsync(
-                "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/feature/automatic-updates/updates/agent/latest.json", ct);
+                "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/main/updates/agent/latest.json", ct);
             if (!response.IsSuccessStatusCode) return null;
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
             return doc.RootElement.TryGetProperty("version", out var version) ? version.GetString() : null;
