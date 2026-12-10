@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - feature/automatic-updates
+      - agent-1.0.9.7-build
     paths:
       - 'WorkerService1/**'
       - 'AgentTray/**'
       - 'ClassroomAgentInstaller/**'
+      - '.github/workflows/classroom-agent-update-build.yml'
   pull_request:
     branches:
       - main
