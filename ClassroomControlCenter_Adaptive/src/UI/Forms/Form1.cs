@@ -682,6 +682,12 @@ public partial class Form1 : Form
         btnGlobalTheme.FlatAppearance.MouseOverBackColor = ThemeManager.BgHover;
         btnGlobalTheme.FlatAppearance.MouseDownBackColor = ThemeManager.SelectBg;
 
+        btnCccUpdates.BackColor = ThemeManager.BgCard;
+        btnCccUpdates.ForeColor = ThemeManager.TextPrimary;
+        btnCccUpdates.FlatAppearance.BorderColor = ThemeManager.BorderSubtle;
+        btnCccUpdates.FlatAppearance.MouseOverBackColor = ThemeManager.BgHover;
+        btnCccUpdates.FlatAppearance.MouseDownBackColor = ThemeManager.SelectBg;
+
         btnToggleSidebar.BackColor = ThemeManager.BgCard;
         btnToggleSidebar.ForeColor = ThemeManager.TextPrimary;
         btnToggleSidebar.FlatAppearance.BorderColor = ThemeManager.BorderSubtle;
