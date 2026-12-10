@@ -114,7 +114,7 @@ public sealed class AgentUpdateDialog : Form
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         using var response = await http.GetAsync(
-            "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/feature/automatic-updates/updates/agent/latest.json");
+            "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/main/updates/agent/latest.json");
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync();
         return await JsonSerializer.DeserializeAsync<LatestAgentManifest>(
