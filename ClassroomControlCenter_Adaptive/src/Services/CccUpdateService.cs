@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace test1;
 
 internal sealed record CccUpdateInfo(
