@@ -7,15 +7,13 @@ using System.Text.RegularExpressions;
 namespace ClassroomAgent.Commands;
 
 /// <summary>
-/// Downloads a signed-by-hash ClassroomAgent installer from this repository's GitHub Releases
-/// and starts it outside the service process. The installer itself stops/replaces/restarts service.
+/// Downloads a hash-verified ClassroomAgent installer from GitHub Releases
+/// and starts it outside the service process.
 /// </summary>
 public sealed class AgentUpdateCommand(ILogger<AgentUpdateCommand> logger) : ICommandHandler
 {
     private const string UpdatesDirectory = @"C:\ProgramData\ClassroomAgent\Updates";
     private const string InstallerFileName = "ClassroomAgent-Setup.exe";
-    private const string AllowedReleasePrefix =
-        "https://github.com/prygy/ClassroomControlCenter/releases/download/";
 
     private static readonly HttpClient Http = new(new HttpClientHandler
     {
@@ -24,6 +22,9 @@ public sealed class AgentUpdateCommand(ILogger<AgentUpdateCommand> logger) : ICo
     {
         Timeout = TimeSpan.FromMinutes(10)
     };
+
+    // Prevent automatic and CCC-triggered checks from writing the same update files simultaneously.
+    private static readonly SemaphoreSlim UpdateGate = new(1, 1);
 
     public string Name => "Agent.Update";
     public IReadOnlySet<string> AllowedParameters { get; } =
@@ -60,12 +61,23 @@ public sealed class AgentUpdateCommand(ILogger<AgentUpdateCommand> logger) : ICo
         if (targetVersion == currentVersion && !force)
             return new(false, $"Установлена версия {currentVersion}. Для принудительной переустановки передайте force=true.");
 
-        Directory.CreateDirectory(UpdatesDirectory);
-        string installerPath = Path.Combine(UpdatesDirectory, InstallerFileName);
-        string tempPath = installerPath + ".download";
+        if (!await UpdateGate.WaitAsync(0, token))
+            return new(false, "Обновление уже выполняется. Дождитесь его завершения и проверьте версию повторно.");
 
+        string? tempPath = null;
+        string stage = "инициализация";
         try
         {
+            // Keep directory creation inside try: access/path errors must be logged and returned to CCC.
+            Directory.CreateDirectory(UpdatesDirectory);
+
+            string installerPath = Path.Combine(UpdatesDirectory, InstallerFileName);
+            tempPath = installerPath + "." + Guid.NewGuid().ToString("N") + ".download";
+
+            stage = "скачивание установщика";
+            logger.LogInformation("Agent.Update: начало обновления до {Version}; URL {Url}",
+                targetVersion, uri);
+
             using (var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token))
             {
                 response.EnsureSuccessStatusCode();
@@ -73,10 +85,13 @@ public sealed class AgentUpdateCommand(ILogger<AgentUpdateCommand> logger) : ICo
                     return new(false, "Размер установщика превышает допустимые 500 МБ.");
 
                 await using var source = await response.Content.ReadAsStreamAsync(token);
-                await using var destination = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None);
+                await using var destination = new FileStream(
+                    tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
                 await source.CopyToAsync(destination, token);
+                await destination.FlushAsync(token);
             }
 
+            stage = "проверка SHA-256";
             string actualHash;
             await using (var file = File.OpenRead(tempPath))
                 actualHash = Convert.ToHexString(await SHA256.HashDataAsync(file, token));
@@ -85,13 +100,16 @@ public sealed class AgentUpdateCommand(ILogger<AgentUpdateCommand> logger) : ICo
                 Convert.FromHexString(actualHash),
                 Convert.FromHexString(expectedHash)))
             {
-                File.Delete(tempPath);
+                logger.LogError("Agent.Update: SHA-256 mismatch for {Version}. Expected {Expected}; got {Actual}",
+                    targetVersion, expectedHash, actualHash);
                 return new(false, "SHA-256 установщика не совпадает. Обновление отменено.");
             }
 
+            stage = "подготовка установщика";
             if (File.Exists(installerPath))
                 File.Delete(installerPath);
             File.Move(tempPath, installerPath);
+            tempPath = null;
 
             string scriptPath = Path.Combine(UpdatesDirectory, "install-agent-update.cmd");
             string logPath = Path.Combine(UpdatesDirectory, "install-agent-update.log");
@@ -116,6 +134,7 @@ exit /b %RC%
 ";
             await File.WriteAllTextAsync(scriptPath, script, new UTF8Encoding(false), token);
 
+            stage = "запуск сценария установки";
             var startInfo = new ProcessStartInfo
             {
                 FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe"),
@@ -125,15 +144,39 @@ exit /b %RC%
                 CreateNoWindow = true
             };
 
-            Process.Start(startInfo);
-            logger.LogInformation("Начато обновление ClassroomAgent до версии {Version}", targetVersion);
-            return new(true, $"Установщик версии {targetVersion} загружен и проверен. Служба будет перезапущена для установки.");
+            using var process = Process.Start(startInfo);
+            if (process is null)
+                throw new InvalidOperationException("Windows не вернула процесс установщика.");
+
+            logger.LogInformation("Agent.Update: обновление до {Version} подготовлено; PID сценария {ProcessId}",
+                targetVersion, process.Id);
+            return new(true, $"Установщик версии {targetVersion} загружен, проверен и запущен. Служба будет перезапущена для установки.");
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            logger.LogWarning("Agent.Update: обновление до {Version} отменено на этапе {Stage}",
+                targetVersion, stage);
+            throw;
         }
         catch (Exception ex)
         {
-            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
-            logger.LogError(ex, "Не удалось подготовить обновление ClassroomAgent");
-            return new(false, "Не удалось подготовить обновление. Подробности находятся в журнале агента.");
+            logger.LogError(ex, "Agent.Update: ошибка на этапе {Stage} при подготовке версии {Version}",
+                stage, targetVersion);
+            return new(false,
+                $"Не удалось подготовить обновление на этапе «{stage}»: {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            if (tempPath is not null)
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
+                catch (Exception cleanupEx)
+                {
+                    logger.LogWarning(cleanupEx, "Agent.Update: не удалось удалить временный файл {TempPath}", tempPath);
+                }
+            }
+
+            UpdateGate.Release();
         }
     }
 }
