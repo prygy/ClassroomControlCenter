@@ -1,0 +1,79 @@
+name: Classroom Control Center release
+
+on:
+  push:
+    tags:
+      - "ccc-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-ccc:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore ClassroomControlCenter_Adaptive/test1.csproj
+
+      - name: Publish CCC
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^ccc-v', ''
+          dotnet publish ClassroomControlCenter_Adaptive/test1.csproj `
+            --configuration Release `
+            --runtime win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:Version=$version `
+            --output artifacts/CCC
+          if (-not (Test-Path "artifacts/CCC/ClassroomControlCenter.exe")) {
+            Get-ChildItem "artifacts/CCC"
+            throw "CCC executable was not produced."
+          }
+          Compress-Archive -Path "artifacts/CCC/*" -DestinationPath "artifacts/ClassroomControlCenter.zip" -Force
+          $hash = (Get-FileHash "artifacts/ClassroomControlCenter.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "CCC_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "CCC_SHA256=$hash" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Classroom Control Center ${{ env.CCC_VERSION }}
+          generate_release_notes: true
+          files: artifacts/ClassroomControlCenter.zip
+          fail_on_unmatched_files: true
+
+      - name: Update latest CCC manifest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = $env:CCC_VERSION
+          $url = "https://github.com/prygy/ClassroomControlCenter/releases/download/$($env:GITHUB_REF_NAME)/ClassroomControlCenter.zip"
+          $manifest = @{
+            enabled = $true
+            version = $version
+            downloadUrl = $url
+            sha256 = $env:CCC_SHA256
+          } | ConvertTo-Json
+          git fetch origin feature/automatic-updates
+          git checkout feature/automatic-updates
+          Set-Content -Path "updates/ccc/latest.json" -Value $manifest -Encoding utf8
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates/ccc/latest.json
+          git commit -m "Update CCC release manifest to $version [skip ci]"
+          git push origin HEAD:feature/automatic-updates
