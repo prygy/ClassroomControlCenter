@@ -30,6 +30,7 @@ public partial class Form1 : Form
     private Label lblVersion = null!;
     private ComboBox cmbGlobalClassroom = null!;
     private Button btnGlobalTheme = null!;
+    private Button btnCccUpdates = null!;
     private Button btnToggleSidebar = null!;
 
     private readonly List<Button> navButtons = new();
@@ -54,6 +55,7 @@ public partial class Form1 : Form
         RegisterModules();
         SwitchModule("dashboard");
         ApplyGlobalTheme();
+        Shown += async (_, _) => await CheckForCccUpdatesAsync(showNoUpdate: false);
 
         FormClosing += (_, _) =>
         {
@@ -438,11 +440,76 @@ public partial class Form1 : Form
         var tipTheme = new ToolTip();
         tipTheme.SetToolTip(btnGlobalTheme, "Переключить светлую / тёмную тему");
 
+        btnCccUpdates = new Button
+        {
+            Text = "Обновления",
+            Width = 112,
+            Height = 34,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            Cursor = Cursors.Hand,
+            UseVisualStyleBackColor = false,
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        btnCccUpdates.FlatAppearance.BorderSize = 1;
+        btnCccUpdates.Click += async (_, _) => await CheckForCccUpdatesAsync(showNoUpdate: true);
+        var tipUpdates = new ToolTip();
+        tipUpdates.SetToolTip(btnCccUpdates, "Проверить обновления Classroom Control Center");
+
+        pnlTopActions.Controls.Add(btnCccUpdates);
         pnlTopActions.Controls.Add(cmbGlobalClassroom);
         pnlTopActions.Controls.Add(btnGlobalTheme);
         topBarLayout.Controls.Add(titlePanel, 0, 0);
         topBarLayout.Controls.Add(pnlTopActions, 1, 0);
         pnlTopBar.Controls.Add(topBarLayout);
+    }
+
+    private async Task CheckForCccUpdatesAsync(bool showNoUpdate)
+    {
+        if (btnCccUpdates != null)
+            btnCccUpdates.Enabled = false;
+
+        try
+        {
+            var update = await CccUpdateService.CheckAsync();
+            if (update == null)
+            {
+                if (showNoUpdate)
+                    MessageBox.Show(this,
+                        $"Установлена актуальная версия CCC {CccUpdateService.CurrentVersion}.",
+                        "Обновления CCC", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var answer = MessageBox.Show(this,
+                $"Доступна новая версия Classroom Control Center: {update.LatestVersion}.\n" +
+                $"Установлена версия: {update.CurrentVersion}.\n\n" +
+                "Скачать обновление и установить его сейчас? CCC закроется и запустится заново.\n" +
+                "Без вашего подтверждения загрузка и установка не выполняются.",
+                "Доступно обновление CCC", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+
+            if (answer != DialogResult.Yes)
+                return;
+
+            btnCccUpdates.Text = "Загрузка…";
+            await CccUpdateService.DownloadAndLaunchAsync(update);
+            Close();
+        }
+        catch (Exception ex)
+        {
+            if (showNoUpdate)
+                MessageBox.Show(this,
+                    $"Не удалось проверить или установить обновление CCC.\n\n{ex.Message}",
+                    "Обновление CCC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            if (!IsDisposed && btnCccUpdates != null)
+            {
+                btnCccUpdates.Enabled = true;
+                btnCccUpdates.Text = "Обновления";
+            }
+        }
     }
 
     private void ToggleSidebar()
