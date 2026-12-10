@@ -278,7 +278,7 @@ public partial class Form1 : Form
         };
         lblVersion = new Label
         {
-            Text = "CCC  •  v1.0",
+            Text = $"CCC  •  v{CccUpdateService.CurrentVersion}",
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
             Font = new Font("Segoe UI", 7F, FontStyle.Bold),
