@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace test1;
 
 /// <summary>
@@ -9,6 +11,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 {
     private readonly List<ComputerEntry> _allComputers = new();
     private readonly HashSet<string> _selectedKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _computerStatuses = new(StringComparer.OrdinalIgnoreCase);
     private Func<List<ComputerEntry>, bool, Task<(int Success, int Failed)>>? _actionHandler;
 
     private Panel cardComputers = null!;
@@ -17,8 +20,9 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     private Label lblActionTitle = null!;
     private Label lblActionHint = null!;
     private Label lblProgress = null!;
-    private TextBox txtSearch = null!;
-    private CheckedListBox lstComputers = null!;
+    private Label lblModuleStatus = null!;
+    private DataGridView gridComputers = null!;
+    private bool _refreshingComputerList;
     private Button btnSelectAll = null!;
     private Button btnClear = null!;
     private Button btnPrimary = null!;
@@ -26,9 +30,17 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     private ProgressBar progressBar = null!;
     private RichTextBox txtLog = null!;
     private Panel panelActionButtons = null!;
+    private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 15000 };
+    private bool _statusCheckRunning;
+    private CancellationTokenSource? _statusCheckCts;
+    private DateTime _lastCompleteStatusCheck = DateTime.MinValue;
+    private int _classroomVersion;
 
     protected string PrimaryActionText { get; }
     protected string SecondaryActionText { get; }
+    protected IReadOnlyList<ComputerEntry> AllComputers => _allComputers;
+    protected virtual string StatusPropertyName => string.Empty;
+    protected virtual bool ShowComputerStatusColumn => true;
 
     public string ModuleTitle { get; }
     public string ModuleSubtitle { get; }
@@ -46,6 +58,34 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         PrimaryActionText = primaryActionText;
         SecondaryActionText = secondaryActionText;
         BuildInterface(actionTitle, actionHint);
+        _statusTimer.Tick += async (_, _) =>
+        {
+            if (Visible && !string.IsNullOrEmpty(StatusPropertyName))
+                await RefreshModuleStatusAsync();
+        };
+        VisibleChanged += async (_, _) =>
+        {
+            if (Visible)
+            {
+                // Экспериментальная вкладка не использует фоновую проверку состояния.
+                if (!string.IsNullOrEmpty(StatusPropertyName))
+                {
+                    _statusTimer.Start();
+                    await RefreshModuleStatusAsync();
+                }
+            }
+            else
+            {
+                _statusTimer.Stop();
+                _statusCheckCts?.Cancel();
+            }
+        };
+        Disposed += (_, _) =>
+        {
+            _statusTimer.Stop();
+            _statusCheckCts?.Cancel();
+            _statusCheckCts?.Dispose();
+        };
     }
 
     protected void SetActionHandler(Func<List<ComputerEntry>, bool, Task<(int Success, int Failed)>> handler)
@@ -79,7 +119,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         cardComputers = CreateCard(new Padding(16));
         cardComputers.Margin = new Padding(0, 0, 8, 0);
 
-        var computerHeader = new Panel { Dock = DockStyle.Top, Height = 142, BackColor = Color.Transparent };
+        var computerHeader = new Panel { Dock = DockStyle.Top, Height = 108, BackColor = Color.Transparent };
         var lblComputerTitle = new Label
         {
             Text = "КОМПЬЮТЕРЫ КАБИНЕТА",
@@ -95,17 +135,6 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
         };
 
-        txtSearch = new TextBox
-        {
-            PlaceholderText = "Поиск по имени или IP-адресу...",
-            BorderStyle = BorderStyle.FixedSingle,
-            Font = new Font("Segoe UI", 9F),
-            Location = new Point(0, 53),
-            Height = 30,
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-        };
-        txtSearch.TextChanged += (_, _) => RefreshComputerList();
-
         var selectionButtons = new TableLayoutPanel
         {
             Dock = DockStyle.Bottom,
@@ -119,49 +148,83 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         selectionButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
 
         btnSelectAll = CreateButton("Выбрать все", Color.Empty, Color.Empty);
-        btnSelectAll.Margin = new Padding(0, 0, 5, 0);
+        btnSelectAll.Height = 30;
+        btnSelectAll.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        btnSelectAll.Margin = new Padding(2, 1, 1, 1);
         btnSelectAll.Click += (_, _) => SetAllChecked(true);
-        btnClear = CreateButton("Снять выбор", Color.Empty, Color.Empty);
-        btnClear.Margin = new Padding(5, 0, 0, 0);
+        btnClear = CreateButton("Очистить выбор", Color.Empty, Color.Empty);
+        btnClear.Height = 30;
+        btnClear.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        btnClear.Margin = new Padding(1, 1, 2, 1);
         btnClear.Click += (_, _) => SetAllChecked(false);
         selectionButtons.Controls.Add(btnSelectAll, 0, 0);
         selectionButtons.Controls.Add(btnClear, 1, 0);
 
         computerHeader.Controls.Add(lblComputerTitle);
         computerHeader.Controls.Add(lblComputerCount);
-        computerHeader.Controls.Add(txtSearch);
         computerHeader.Controls.Add(selectionButtons);
-        computerHeader.Resize += (_, _) =>
-        {
-            txtSearch.Width = Math.Max(100, computerHeader.ClientSize.Width);
-        };
-
-        lstComputers = new CheckedListBox
+        gridComputers = new DataGridView
         {
             Dock = DockStyle.Fill,
             BorderStyle = BorderStyle.None,
-            CheckOnClick = true,
-            IntegralHeight = false,
+            BackgroundColor = ThemeManager.BgInput,
+            GridColor = ThemeManager.BgCard,
             Font = new Font("Segoe UI", 9.5F),
-            ItemHeight = 27,
+            AllowUserToAddRows = false,
+            AllowUserToDeleteRows = false,
+            AllowUserToResizeRows = false,
+            ReadOnly = true,
+            MultiSelect = true,
+            SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+            RowHeadersVisible = false,
+            AutoGenerateColumns = false,
+            ColumnHeadersHeight = 36,
         };
-        lstComputers.ItemCheck += (_, e) =>
+        gridComputers.RowTemplate.Height = 32;
+        var computerColumns = new List<DataGridViewColumn>
         {
-            if (e.Index < 0 || e.Index >= lstComputers.Items.Count) return;
-            if (lstComputers.Items[e.Index] is not ComputerItem item) return;
-            if (e.NewValue == CheckState.Checked) _selectedKeys.Add(GetComputerKey(item.Computer));
-            else _selectedKeys.Remove(GetComputerKey(item.Computer));
-            if (IsHandleCreated) BeginInvoke((Action)UpdateSelectedCounter);
+            new DataGridViewTextBoxColumn
+            {
+                Name = "Computer",
+                HeaderText = "Компьютер",
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                FillWeight = 58,
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+            }
+        };
+        if (ShowComputerStatusColumn)
+        {
+            computerColumns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "Status",
+                HeaderText = "Статус",
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                FillWeight = 42,
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+            });
+        }
+        gridComputers.Columns.AddRange(computerColumns.ToArray());
+        gridComputers.SelectionChanged += (_, _) =>
+        {
+            if (_refreshingComputerList) return;
+            foreach (DataGridViewRow row in gridComputers.Rows)
+            {
+                if (row.Tag is not ComputerEntry pc) continue;
+                string key = GetComputerKey(pc);
+                if (row.Selected) _selectedKeys.Add(key);
+                else _selectedKeys.Remove(key);
+            }
+            UpdateSelectedCounter();
         };
 
-        cardComputers.Controls.Add(lstComputers);
+        cardComputers.Controls.Add(gridComputers);
         cardComputers.Controls.Add(computerHeader);
 
         // Правая карточка: действия и журнал.
         cardActions = CreateCard(new Padding(16));
         cardActions.Margin = new Padding(8, 0, 0, 0);
 
-        var actionHeader = new Panel { Dock = DockStyle.Top, Height = 190, BackColor = Color.Transparent };
+        var actionHeader = new Panel { Dock = DockStyle.Top, Height = 214, BackColor = Color.Transparent };
         lblActionTitle = new Label
         {
             Text = actionTitle,
@@ -207,6 +270,15 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             Style = ProgressBarStyle.Continuous,
         };
+        lblModuleStatus = new Label
+        {
+            Text = "Статус: ожидает проверки",
+            Location = new Point(0, 184),
+            Height = 22,
+            AutoEllipsis = true,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+        };
 
         txtLog = new RichTextBox
         {
@@ -224,6 +296,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         actionHeader.Controls.Add(panelActionButtons);
         actionHeader.Controls.Add(lblProgress);
         actionHeader.Controls.Add(progressBar);
+        actionHeader.Controls.Add(lblModuleStatus);
         cardActions.Controls.Add(txtLog);
         cardActions.Controls.Add(actionHeader);
 
@@ -275,6 +348,212 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         btnSecondary.SetBounds(half + gap, 0, Math.Max(80, panelActionButtons.ClientSize.Width - half - gap), panelActionButtons.ClientSize.Height);
     }
 
+    private bool CanUpdateStatusUi =>
+        !IsDisposed && !Disposing && IsHandleCreated &&
+        gridComputers != null && !gridComputers.IsDisposed &&
+        lblModuleStatus != null && !lblModuleStatus.IsDisposed;
+
+    private async Task RefreshModuleStatusAsync()
+    {
+        if (_statusCheckRunning || !CanUpdateStatusUi || !Visible ||
+            string.IsNullOrEmpty(StatusPropertyName)) return;
+        if (DateTime.UtcNow - _lastCompleteStatusCheck < TimeSpan.FromMinutes(1)) return;
+        if (_allComputers.Count == 0)
+        {
+            lblModuleStatus.Text = "Статус: в кабинете нет компьютеров";
+            return;
+        }
+
+        _statusCheckRunning = true;
+        _statusCheckCts?.Dispose();
+        _statusCheckCts = new CancellationTokenSource();
+        var checkToken = _statusCheckCts.Token;
+        lblModuleStatus.Text = "Статус: проверка компьютеров…";
+
+        // Снимок защищает от смены кабинета во время сетевых запросов.
+        var computersToCheck = _allComputers.ToList();
+        int classroomVersion = _classroomVersion;
+
+        try
+        {
+            // Ограничиваем параллелизм: не создаём 15–45 одновременных подключений.
+            using var semaphore = new SemaphoreSlim(4, 4);
+
+            var checks = computersToCheck.Select(async pc =>
+            {
+                await semaphore.WaitAsync(checkToken);
+                try
+                {
+                    string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
+                    try
+                    {
+                        var result = await AgentHttpClient.SendCommandDetailedAsync(
+                            target, "Agent.GetStatus", ct: checkToken, timeoutMs: 3000);
+
+                        bool? state = null;
+                        if (result.Ok && result.Data is JsonElement data && data.ValueKind == JsonValueKind.Object)
+                        {
+                            foreach (var property in data.EnumerateObject())
+                            {
+                                if (!string.Equals(property.Name, StatusPropertyName, StringComparison.OrdinalIgnoreCase))
+                                    continue;
+
+                                if (property.Value.ValueKind == JsonValueKind.True) state = true;
+                                else if (property.Value.ValueKind == JsonValueKind.False) state = false;
+                                break;
+                            }
+                        }
+
+                        return (Computer: pc, RequestOk: result.Ok, State: state);
+                    }
+                    catch (OperationCanceledException) when (checkToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch
+                    {
+                        return (Computer: pc, RequestOk: false, State: (bool?)null);
+                    }
+                }
+                finally { semaphore.Release(); }
+            }).ToArray();
+
+            var results = await Task.WhenAll(checks);
+            checkToken.ThrowIfCancellationRequested();
+
+            if (CanUpdateStatusUi && Visible && classroomVersion == _classroomVersion)
+            {
+                int blocked = 0, unblocked = 0, unavailable = 0, noData = 0;
+                foreach (var item in results)
+                {
+                    string statusText = !item.RequestOk ? "НЕДОСТУПЕН" :
+                        item.State == true ? "ЗАБЛОКИРОВАН" :
+                        item.State == false ? "РАЗБЛОКИРОВАН" : "НЕТ ДАННЫХ";
+
+                    _computerStatuses[GetComputerKey(item.Computer)] = statusText;
+
+                    if (item.State == true) blocked++;
+                    else if (item.State == false) unblocked++;
+                    else if (!item.RequestOk) unavailable++;
+                    else noData++;
+                }
+
+                RefreshComputerList();
+                _lastCompleteStatusCheck = DateTime.UtcNow;
+                lblModuleStatus.Text = $"Состояние ПК: заблокировано {blocked} · разблокировано {unblocked} · недоступно {unavailable} · нет данных {noData}";
+            }
+        }
+        catch (OperationCanceledException) when (checkToken.IsCancellationRequested)
+        {
+            // Вкладка скрыта или кабинет изменён: проверка не считается завершённой.
+        }
+        catch (Exception ex)
+        {
+            if (CanUpdateStatusUi) lblModuleStatus.Text = $"Статус: ошибка проверки — {ex.Message}";
+        }
+        finally
+        {
+            _statusCheckRunning = false;
+            _statusCheckCts?.Dispose();
+            _statusCheckCts = null;
+        }
+    }
+    /// <summary>
+    /// После операции перечитывает фактическое состояние только затронутых компьютеров.
+    /// Проверка не зависит от минутного интервала фонового обновления.
+    /// </summary>
+    private async Task RefreshSelectedComputerStatusesAsync(IReadOnlyList<ComputerEntry> computers)
+    {
+        if (string.IsNullOrEmpty(StatusPropertyName) || computers.Count == 0) return;
+
+        // Не допускаем одновременного изменения одной и той же таблицы двумя проверками.
+        if (_statusCheckRunning)
+        {
+            _statusCheckCts?.Cancel();
+            while (_statusCheckRunning && !IsDisposed)
+                await Task.Delay(50);
+        }
+        if (IsDisposed || Disposing) return;
+
+        _statusCheckRunning = true;
+        _statusCheckCts?.Dispose();
+        _statusCheckCts = new CancellationTokenSource();
+        var token = _statusCheckCts.Token;
+        int classroomVersion = _classroomVersion;
+
+        try
+        {
+            await Task.Delay(500, token); // Даём агенту применить команду до чтения состояния.
+            using var semaphore = new SemaphoreSlim(4, 4);
+            var checks = computers.Select(async pc =>
+            {
+                await semaphore.WaitAsync(token);
+                try
+                {
+                    string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
+                    var result = await AgentHttpClient.SendCommandDetailedAsync(
+                        target, "Agent.GetStatus", ct: token, timeoutMs: 3000);
+
+                    bool? state = null;
+                    if (result.Ok && result.Data is JsonElement data && data.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var property in data.EnumerateObject())
+                        {
+                            if (!string.Equals(property.Name, StatusPropertyName, StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            if (property.Value.ValueKind == JsonValueKind.True) state = true;
+                            else if (property.Value.ValueKind == JsonValueKind.False) state = false;
+                            break;
+                        }
+                    }
+
+                    return (Computer: pc, RequestOk: result.Ok, State: state);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch
+                {
+                    return (Computer: pc, RequestOk: false, State: (bool?)null);
+                }
+                finally
+                {
+                    semaphore.Release();
+                }
+            }).ToArray();
+
+            var results = await Task.WhenAll(checks);
+            token.ThrowIfCancellationRequested();
+
+            if (CanUpdateStatusUi && Visible && classroomVersion == _classroomVersion)
+            {
+                foreach (var item in results)
+                {
+                    string status = !item.RequestOk ? "НЕДОСТУПЕН" :
+                        item.State == true ? "ЗАБЛОКИРОВАН" :
+                        item.State == false ? "РАЗБЛОКИРОВАН" : "НЕТ ДАННЫХ";
+                    _computerStatuses[GetComputerKey(item.Computer)] = status;
+                }
+
+                RefreshComputerList();
+                int confirmed = results.Count(x => x.RequestOk && x.State.HasValue);
+                lblModuleStatus.Text = $"Статус обновлён: {confirmed} из {results.Length} компьютеров подтверждено";
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Проверка отменена при смене кабинета или скрытии вкладки.
+        }
+        finally
+        {
+            _statusCheckRunning = false;
+            _statusCheckCts?.Dispose();
+            _statusCheckCts = null;
+        }
+    }
+
     private void SetAllChecked(bool state)
     {
         foreach (var pc in _allComputers)
@@ -288,24 +567,35 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
     private void RefreshComputerList()
     {
-        if (lstComputers == null) return;
-        string filter = txtSearch?.Text.Trim() ?? string.Empty;
-        lstComputers.BeginUpdate();
-        lstComputers.Items.Clear();
+        // Асинхронная проверка может завершиться уже после закрытия вкладки/формы.
+        // Не обращаемся к WinForms-контролам, которые начали освобождаться.
+        if (!CanUpdateStatusUi) return;
+        _refreshingComputerList = true;
+        gridComputers.SuspendLayout();
+        gridComputers.Rows.Clear();
         foreach (var pc in _allComputers)
         {
-            string searchable = $"{pc.DisplayName} {pc.HostName} {pc.IpAddress}";
-            if (!string.IsNullOrWhiteSpace(filter) && searchable.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
-                continue;
-            lstComputers.Items.Add(new ComputerItem(pc), _selectedKeys.Contains(GetComputerKey(pc)));
+            string key = GetComputerKey(pc);
+            string status = _computerStatuses.TryGetValue(key, out var currentStatus) ? currentStatus : "ПРОВЕРКА…";
+            int index = ShowComputerStatusColumn
+                ? gridComputers.Rows.Add(pc.DisplayName, status)
+                : gridComputers.Rows.Add(pc.DisplayName);
+            var row = gridComputers.Rows[index];
+            row.Tag = pc;
+            row.Selected = _selectedKeys.Contains(key);
         }
-        lstComputers.EndUpdate();
+        gridComputers.ClearSelection();
+        foreach (DataGridViewRow row in gridComputers.Rows)
+            if (row.Tag is ComputerEntry pc && _selectedKeys.Contains(GetComputerKey(pc)))
+                row.Selected = true;
+        gridComputers.ResumeLayout();
+        _refreshingComputerList = false;
         UpdateSelectedCounter();
     }
 
     private void UpdateSelectedCounter()
     {
-        if (lblComputerCount != null)
+        if (!IsDisposed && !Disposing && lblComputerCount != null && !lblComputerCount.IsDisposed)
             lblComputerCount.Text = $"Выбрано: {_selectedKeys.Count} из {_allComputers.Count}";
     }
 
@@ -314,8 +604,12 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
     public virtual Task OnClassroomChangedAsync()
     {
+        _classroomVersion++;
+        _statusCheckCts?.Cancel();
+        _lastCompleteStatusCheck = DateTime.MinValue;
         _allComputers.Clear();
         _selectedKeys.Clear();
+        _computerStatuses.Clear();
         var classroom = ConfigService.GetSelectedClassroom();
         if (classroom != null)
         {
@@ -324,6 +618,8 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                 _selectedKeys.Add(GetComputerKey(pc));
         }
         RefreshComputerList();
+        lblModuleStatus.Text = _allComputers.Count == 0 ? "Статус: в кабинете нет компьютеров" : "Статус: ожидание проверки";
+        if (Visible) _ = RefreshModuleStatusAsync();
         return Task.CompletedTask;
     }
 
@@ -345,19 +641,28 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         foreach (Control control in cardActions.Controls)
             ApplyChildTheme(control);
 
-        lstComputers.BackColor = ThemeManager.BgInput;
-        lstComputers.ForeColor = ThemeManager.TextPrimary;
-        txtSearch.BackColor = ThemeManager.BgInput;
-        txtSearch.ForeColor = ThemeManager.TextPrimary;
+        gridComputers.BackgroundColor = ThemeManager.BgInput;
+        gridComputers.ForeColor = ThemeManager.TextPrimary;
+        gridComputers.GridColor = ThemeManager.BgCard;
+        gridComputers.EnableHeadersVisualStyles = false;
+        gridComputers.ColumnHeadersDefaultCellStyle.BackColor = ThemeManager.BgCard;
+        gridComputers.ColumnHeadersDefaultCellStyle.ForeColor = ThemeManager.TextSecondary;
+        gridComputers.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        gridComputers.DefaultCellStyle.BackColor = ThemeManager.BgInput;
+        gridComputers.DefaultCellStyle.ForeColor = ThemeManager.TextPrimary;
+        gridComputers.DefaultCellStyle.SelectionBackColor = ThemeManager.SelectBg;
+        gridComputers.DefaultCellStyle.SelectionForeColor = ThemeManager.TextPrimary;
+        gridComputers.AlternatingRowsDefaultCellStyle.BackColor = ThemeManager.BgCard;
         txtLog.BackColor = ThemeManager.BgInput;
         txtLog.ForeColor = ThemeManager.TextPrimary;
 
         ThemeManager.StyleButton(btnSelectAll, ThemeManager.SelectBg, ThemeManager.AccentBlue);
-        ThemeManager.StyleButton(btnClear, ThemeManager.BgMain, ThemeManager.TextSecondary);
+        ThemeManager.StyleButton(btnClear, ThemeManager.BgCard, ThemeManager.TextSecondary);
         ThemeManager.StyleButton(btnPrimary, ThemeManager.AccentRed, Color.White);
         ThemeManager.StyleButton(btnSecondary, ThemeManager.AccentGreen, Color.White);
         lblComputerCount.ForeColor = ThemeManager.AccentBlue;
         lblProgress.ForeColor = ThemeManager.TextPrimary;
+        lblModuleStatus.ForeColor = ThemeManager.AccentBlue;
         btnPrimary.Enabled = _actionHandler != null && btnPrimary.Enabled;
         btnSecondary.Enabled = _actionHandler != null && btnSecondary.Enabled;
         cardComputers.Invalidate();
@@ -440,6 +745,13 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             var result = await _actionHandler(selected, primaryAction);
             lblProgress.Text = $"Завершено: успешно {result.Success}, ошибок {result.Failed}";
             AppendLog($"Итог: успешно {result.Success}, ошибок {result.Failed}.", result.Failed == 0 ? ThemeManager.AccentGreen : ThemeManager.AccentAmber);
+
+            if (!string.IsNullOrEmpty(StatusPropertyName))
+            {
+                lblProgress.Text = "Проверка фактического состояния изменённых компьютеров…";
+                await RefreshSelectedComputerStatusesAsync(selected);
+                lblProgress.Text = $"Завершено: успешно {result.Success}, ошибок {result.Failed}";
+            }
         }
         catch (Exception ex)
         {
@@ -453,10 +765,5 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         }
     }
 
-    private sealed class ComputerItem
-    {
-        public ComputerEntry Computer { get; }
-        public ComputerItem(ComputerEntry computer) => Computer = computer;
-        public override string ToString() => $"{Computer.DisplayName}     {Computer.IpAddress}";
-    }
+
 }

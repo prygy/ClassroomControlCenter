@@ -2,17 +2,18 @@ namespace test1;
 
 public sealed class SecurityLockModuleControl : BulkActionModuleControl
 {
+    protected override string StatusPropertyName => "AppLockerBlocked";
     public SecurityLockModuleControl(string title, string subtitle, string policyShortName)
         : base(
             title,
             subtitle,
-            "УПРАВЛЕНИЕ ПОЛИТИКОЙ APPLOCKER",
-            "Отправляет команды AppLocker.Block / Unblock агенту ClassroomAgent по HTTP (порт 5051).",
+            "УПРАВЛЕНИЕ БЛОКИРОВКОЙ ПРОГРАММ",
+            "Настройка ограничений запуска программ на выбранных компьютерах.",
             "Включить блокировку",
             "Отключить блокировку")
     {
         SetActionHandler(ExecuteAppLockerBulkAsync);
-        AppendLog($"Модуль «{policyShortName}» подключён к агенту через HTTP.", ThemeManager.AccentBlue);
+        AppendLog($"Модуль «{policyShortName}» готов к работе.", ThemeManager.AccentBlue);
     }
 
     private async Task<(int Success, int Failed)> ExecuteAppLockerBulkAsync(
@@ -21,7 +22,7 @@ public sealed class SecurityLockModuleControl : BulkActionModuleControl
         string command = enableLock ? "AppLocker.Block" : "AppLocker.Unblock";
         string actionLabel = enableLock ? "ВКЛЮЧЕНИЕ APPLOCKER" : "ОТКЛЮЧЕНИЕ APPLOCKER";
 
-        AppendLog($"Запуск {actionLabel} через агент (HTTP :5051).", ThemeManager.AccentBlue);
+        AppendLog($"Начато: {actionLabel}.", ThemeManager.AccentBlue);
 
         int successCount = 0;
         int failCount = 0;

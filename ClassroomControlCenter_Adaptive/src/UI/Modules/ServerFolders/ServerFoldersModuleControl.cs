@@ -57,6 +57,8 @@ public class ServerFoldersModuleControl : UserControl, IAdminModule
     {
         var current = ConfigService.GetSelectedClassroom();
         if (current == null) return ConfigService.Current.ServerRootPath;
+        if (!string.IsNullOrWhiteSpace(current.ServerPath)) return current.ServerPath;
+        if (string.IsNullOrWhiteSpace(current.ServerFolderName)) return ConfigService.Current.ServerRootPath;
         return Path.Combine(ConfigService.Current.ServerRootPath.TrimEnd('\\'), current.ServerFolderName.Trim('\\'));
     }
 
@@ -533,9 +535,28 @@ public class ServerFoldersModuleControl : UserControl, IAdminModule
     public async Task OnClassroomChangedAsync()
     {
         var current = ConfigService.GetSelectedClassroom();
-        BuildScheduleFromClassroom(current);
-
         SetBusyState(true, "Сканирование папок кабинета на сервере...", 0);
+
+        if (current != null)
+        {
+            try
+            {
+                string basePath = GetCurrentBaseSharePath();
+                var scannedGroups = await Task.Run(() => ScanGroupFolders(basePath));
+                current.ServerGroups = scannedGroups;
+                ConfigService.Save();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Не удалось прочитать папки кабинета с сервера:\n{ex.Message}",
+                    "Ошибка сканирования",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
+        }
+
+        BuildScheduleFromClassroom(current);
         await UpdateSummaryStatsAsync();
         SetBusyState(false);
 
@@ -543,6 +564,36 @@ public class ServerFoldersModuleControl : UserControl, IAdminModule
         listBoxDays.SelectedIndex = -1;
         if (listBoxDays.Items.Count > 0)
             listBoxDays.SelectedIndex = Math.Min(prevDayIndex, listBoxDays.Items.Count - 1);
+    }
+
+    private static List<string> ScanGroupFolders(string basePath)
+    {
+        var found = new List<string>();
+        if (string.IsNullOrWhiteSpace(basePath) || !Directory.Exists(basePath))
+            return found;
+
+        string[] days =
+        {
+            "Понедельник", "Вторник", "Среда", "Четверг",
+            "Пятница", "Суббота", "Воскресенье"
+        };
+
+        foreach (string dayName in days)
+        {
+            string dayPath = Path.Combine(basePath, dayName);
+            if (!Directory.Exists(dayPath))
+                continue;
+
+            foreach (string groupPath in Directory.GetDirectories(dayPath, "*", SearchOption.TopDirectoryOnly))
+            {
+                string folderName = Path.GetFileName(groupPath);
+                if (!string.IsNullOrWhiteSpace(folderName) &&
+                    !found.Contains(folderName, StringComparer.OrdinalIgnoreCase))
+                    found.Add(folderName);
+            }
+        }
+
+        return found;
     }
 
     private void BuildScheduleFromClassroom(ClassroomConfig? classroom)

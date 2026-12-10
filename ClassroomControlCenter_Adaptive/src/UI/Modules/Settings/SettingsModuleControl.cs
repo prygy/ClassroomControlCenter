@@ -2,8 +2,8 @@
 
 public class SettingsModuleControl : UserControl, IAdminModule
     {
-        public string ModuleTitle => "Настройки сети и кабинетов";
-        public string ModuleSubtitle => "Путь к серверу, список компьютеров и папки расписания по кабинетам";
+        public string ModuleTitle => "Настройка кабинета";
+        public string ModuleSubtitle => "Сеть, 15 компьютеров и папки дней недели";
 
         private readonly Action _onConfigSaved;
 
@@ -23,7 +23,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
 
         private DataGridView dgvRoomComputers;
         private Panel pnlCompBottom;
-        private Button btnResetDefault204;
         private Button btnAddPc;
         private Button btnRemovePc;
 
@@ -35,6 +34,9 @@ public class SettingsModuleControl : UserControl, IAdminModule
         private Button btnScanServer;
 
         private Button btnSaveAll;
+        private Button btnWizard;
+        private Button btnExport;
+        private Button btnImport;
         private bool isLoadingRoom = false;
 
         public SettingsModuleControl(Action onConfigSaved)
@@ -51,7 +53,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
             cardGeneral = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 68,
+                Height = 72,
                 Padding = new Padding(10, 8, 10, 8)
             };
             cardGeneral.Paint += (s, e) =>
@@ -67,24 +69,151 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 RowCount = 1,
                 BackColor = Color.Transparent
             };
-            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 78F));
-            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22F));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
+            topGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F));
+            topGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-            topGrid.Controls.Add(CreateFieldCell("Путь сервера:", out txtServerRoot), 0, 0);
+            topGrid.Controls.Add(CreateFieldCell("Путь к папке кабинета:", out txtServerRoot), 0, 0);
 
-            var pnlSaveWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6, 12, 0, 2) };
+            var pnlSaveWrap = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(2, 10, 0, 0),
+                Margin = Padding.Empty
+            };
             btnSaveAll = new VisibleTextButton { Text = "Сохранить", TextAlign = ContentAlignment.MiddleCenter, AutoSize = false, AutoEllipsis = false, UseMnemonic = false, FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false, BackColor = ThemeManager.AccentBlue, ForeColor = Color.White, Font = new Font("Segoe UI", 9F, FontStyle.Bold), Cursor = Cursors.Hand, FlatAppearance = { BorderSize = 0, MouseOverBackColor = ThemeManager.AccentBlue, MouseDownBackColor = ThemeManager.AccentBlue } };
-            btnSaveAll.Dock = DockStyle.Fill;
+            btnSaveAll.Size = new Size(82, 34);
+            btnSaveAll.Margin = new Padding(0, 0, 3, 0);
             btnSaveAll.Click += (s, e) =>
             {
                 CommitCurrentComputersGrid();
 
                 ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                if (ConfigService.GetSelectedClassroom() is ClassroomConfig saveRoom)
+                {
+                    saveRoom.ServerPath = txtServerRoot.Text.Trim();
+                    saveRoom.ServerFolderName = string.Empty;
+                }
                 ConfigService.Save();
                 _onConfigSaved?.Invoke();
                 MessageBox.Show("Настройки и списки ПК сохранены!", "Сохранено", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
+            btnWizard = ThemeManager.CreateActionButton("Мастер", Point.Empty, new Size(64, 34));
+            btnWizard.Margin = new Padding(0, 0, 3, 0);
+            btnWizard.Click += (s, e) =>
+            {
+                var configuredRoom = ConfigService.GetSelectedClassroom();
+                bool hasExistingSettings = configuredRoom != null &&
+                    (configuredRoom.Computers?.Count > 0 ||
+                     !string.IsNullOrWhiteSpace(configuredRoom.ServerPath) ||
+                     !string.IsNullOrWhiteSpace(configuredRoom.ServerFolderName));
+
+                if (hasExistingSettings &&
+                    MessageBox.Show(
+                        "Первоначальная настройка уже выполнена.\n\nПовторный запуск мастера заменит текущие настройки кабинета: список компьютеров, IP-адреса и путь к папке. Продолжить?",
+                        "Повторная настройка кабинета",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning) != DialogResult.Yes)
+                    return;
+
+                int selectedIndex = lstClassrooms.SelectedIndex;
+                var selectedRoom = ConfigService.GetSelectedClassroom();
+                string currentPath = selectedRoom == null ? txtServerRoot.Text.Trim() : GetClassroomPath(selectedRoom);
+                using var wizard = new InitialSetupWizardForm(
+                    selectedRoom, currentPath, selectedIndex);
+                if (wizard.ShowDialog(FindForm()) == DialogResult.OK)
+                {
+                    _ = OnClassroomChangedAsync();
+                    _onConfigSaved?.Invoke();
+                }
+            };
+
+            btnExport = ThemeManager.CreateActionButton("Экспорт", Point.Empty, new Size(84, 34));
+            btnExport.Margin = new Padding(0, 0, 3, 0);
+            btnExport.Click += (s, e) =>
+            {
+                CommitCurrentComputersGrid();
+                ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                if (ConfigService.GetSelectedClassroom() is ClassroomConfig exportRoom)
+                {
+                    exportRoom.ServerPath = txtServerRoot.Text.Trim();
+                    exportRoom.ServerFolderName = string.Empty;
+                }
+                using var dialog = new SaveFileDialog
+                {
+                    Title = "Экспорт конфигурации CCC",
+                    Filter = "Конфигурация CCC (*.json)|*.json",
+                    FileName = "ClassroomControlCenter-config.json",
+                    AddExtension = true,
+                    DefaultExt = "json"
+                };
+                if (dialog.ShowDialog(FindForm()) == DialogResult.OK)
+                    ConfigService.ExportToFile(dialog.FileName);
+            };
+
+            btnImport = ThemeManager.CreateActionButton("Импорт", Point.Empty, new Size(78, 34));
+            btnImport.Margin = Padding.Empty;
+            btnImport.Click += (s, e) =>
+            {
+                using var dialog = new OpenFileDialog
+                {
+                    Title = "Импорт конфигурации CCC",
+                    Filter = "Конфигурация CCC (*.json)|*.json|Все файлы (*.*)|*.*",
+                    CheckFileExists = true
+                };
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+
+                AppConfig? imported;
+                try
+                {
+                    imported = ConfigService.ReadConfigFile(dialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Не удалось прочитать файл конфигурации:\n{ex.Message}",
+                        "Импорт", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                if (imported == null)
+                {
+                    MessageBox.Show("Файл не содержит корректную конфигурацию кабинета.",
+                        "Импорт", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                string roomNames = string.Join(", ", imported.Classrooms.Select(c => c.Name));
+                if (MessageBox.Show(
+                    $"В файле найдены настройки: {roomNames}.\n\nЗаменить текущую конфигурацию CCC?",
+                    "Подтверждение импорта", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    return;
+
+                try
+                {
+                    CommitCurrentComputersGrid();
+                    ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                    if (!ConfigService.Save()) return;
+
+                    string backupPath = ConfigService.CreateBackup();
+                    ConfigService.ReplaceCurrent(imported);
+                    _onConfigSaved?.Invoke();
+                    _ = OnClassroomChangedAsync();
+                    MessageBox.Show($"Конфигурация импортирована.\nРезервная копия сохранена:\n{backupPath}",
+                        "Импорт завершён", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Импорт не выполнен: {ex.Message}",
+                        "Ошибка импорта", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            };
+
             pnlSaveWrap.Controls.Add(btnSaveAll);
+            pnlSaveWrap.Controls.Add(btnWizard);
+            pnlSaveWrap.Controls.Add(btnExport);
+            pnlSaveWrap.Controls.Add(btnImport);
             topGrid.Controls.Add(pnlSaveWrap, 1, 0);
 
             cardGeneral.Controls.Add(topGrid);
@@ -106,9 +235,9 @@ public class SettingsModuleControl : UserControl, IAdminModule
             // Левая колонка выбора кабинета
             var pnlLeftRoom = new Panel
             {
-                Dock = DockStyle.Left,
-                Width = 175,
-                Padding = new Padding(0, 0, 10, 0)
+                Dock = DockStyle.Top,
+                Height = 52,
+                Padding = new Padding(0, 0, 0, 4)
             };
 
             Label lblCab = new Label
@@ -188,11 +317,11 @@ public class SettingsModuleControl : UserControl, IAdminModule
                     c.ServerFolderName = txtRoomServerFolder.Text.Trim();
             };
 
-            pnlLeftRoom.Controls.Add(pnlRoomFolder);
             pnlLeftRoom.Controls.Add(pnlRoomName);
-            pnlLeftRoom.Controls.Add(pnlRoomBtns);
-            pnlLeftRoom.Controls.Add(lstClassrooms);
-            pnlLeftRoom.Controls.Add(lblCab);
+            lstClassrooms.Visible = false;
+            pnlRoomFolder.Visible = false;
+            pnlRoomBtns.Visible = false;
+            lblCab.Visible = false;
 
             // Правая часть с вкладками
             tabRoomDetails = new TabControl
@@ -201,7 +330,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 Font = new Font("Segoe UI", 9F, FontStyle.Bold)
             };
 
-            tabComputers = new TabPage("🖥️ Компьютеры (15 ПК)") { Padding = new Padding(6) };
+            tabComputers = new TabPage("🖥️ Компьютеры") { Padding = new Padding(6) };
             SetupComputersTab(tabComputers);
             tabRoomDetails.TabPages.Add(tabComputers);
 
@@ -243,47 +372,20 @@ public class SettingsModuleControl : UserControl, IAdminModule
             };
 
             btnAddPc = ThemeManager.CreateActionButton("+ ПК", new Point(0, 6), new Size(70, 28));
-            btnAddPc.Click += (s, e) =>
-            {
-                if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
-                CommitCurrentComputersGrid();
-                int nextNum = c.Computers.Count + 1;
-                string numStr = nextNum.ToString("D2");
-                c.Computers.Add(new ComputerEntry
-                {
-                    DisplayName = $"Student{numStr}",
-                    HostName = $"Student{numStr}",
-                    IpAddress = $"192.168.1.{20 + nextNum}"
-                });
-                RefreshComputersGrid(c);
-            };
+            btnAddPc.Visible = true;
+            btnAddPc.Click += (s, e) => AddComputerRowToGrid();
             pnlCompBottom.Controls.Add(btnAddPc);
 
             btnRemovePc = ThemeManager.CreateActionButton("Удалить", new Point(76, 6), new Size(80, 28));
+            btnRemovePc.Visible = true;
             btnRemovePc.Click += (s, e) =>
             {
-                if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
-                if (dgvRoomComputers.CurrentRow == null) return;
-                CommitCurrentComputersGrid();
-                int idx = dgvRoomComputers.CurrentRow.Index;
-                if (idx >= 0 && idx < c.Computers.Count)
-                {
-                    c.Computers.RemoveAt(idx);
-                    RefreshComputersGrid(c);
-                }
+                if (dgvRoomComputers.CurrentRow == null || dgvRoomComputers.CurrentRow.IsNewRow) return;
+                int index = dgvRoomComputers.CurrentRow.Index;
+                dgvRoomComputers.Rows.RemoveAt(index);
+                RenumberComputerRows();
             };
             pnlCompBottom.Controls.Add(btnRemovePc);
-
-            btnResetDefault204 = ThemeManager.CreateActionButton("↺ Стандартные для кабинета", Point.Empty, new Size(195, 28));
-            btnResetDefault204.Dock = DockStyle.Right;
-            btnResetDefault204.Click += (s, e) =>
-            {
-                if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
-                string code = c.Name.Contains("204") ? "204" : (c.Name.Contains("219") ? "219" : "519");
-                c.Computers = ConfigService.GenerateDefaultComputers(code, 15);
-                RefreshComputersGrid(c);
-            };
-            pnlCompBottom.Controls.Add(btnResetDefault204);
 
             dgvRoomComputers = new DataGridView
             {
@@ -312,7 +414,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
             var colIp = new DataGridViewTextBoxColumn { Name = "colIp", HeaderText = "IP-адрес", FillWeight = 34 };
 
             dgvRoomComputers.Columns.AddRange(colNum, colDisp, colHost, colIp);
-            dgvRoomComputers.CellEndEdit += (s, e) => CommitCurrentComputersGrid();
 
             page.Controls.Add(dgvRoomComputers);
             page.Controls.Add(pnlCompBottom);
@@ -376,9 +477,13 @@ public class SettingsModuleControl : UserControl, IAdminModule
         {
             try
             {
-                CommitCurrentComputersGrid();
                 if (txtServerRoot != null && !string.IsNullOrWhiteSpace(txtServerRoot.Text))
                     ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                if (ConfigService.GetSelectedClassroom() is ClassroomConfig currentRoom)
+                {
+                    currentRoom.ServerPath = txtServerRoot.Text.Trim();
+                    currentRoom.ServerFolderName = string.Empty;
+                }
                 if (lstClassrooms != null && lstClassrooms.SelectedIndex >= 0)
                     ConfigService.Current.SelectedClassroomIndex = lstClassrooms.SelectedIndex;
                 ConfigService.Save();
@@ -412,6 +517,9 @@ public class SettingsModuleControl : UserControl, IAdminModule
             dgvRoomComputers.DefaultCellStyle.SelectionForeColor = ThemeManager.AccentBlue;
 
             ThemeManager.StyleButton(btnSaveAll, ThemeManager.AccentBlue, Color.White);
+            ThemeManager.StyleButton(btnWizard, ThemeManager.SelectBg, ThemeManager.AccentBlue);
+            ThemeManager.StyleButton(btnExport, ThemeManager.SelectBg, ThemeManager.AccentBlue);
+            ThemeManager.StyleButton(btnImport, ThemeManager.SelectBg, ThemeManager.AccentBlue);
             btnSaveAll.Text = "Сохранить";
             btnSaveAll.UseVisualStyleBackColor = false;
             btnSaveAll.BackColor = ThemeManager.AccentBlue;
@@ -427,7 +535,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
 
             ThemeManager.StyleButton(btnAddPc, ThemeManager.AccentGreen, Color.White);
             ThemeManager.StyleButton(btnRemovePc, ThemeManager.AccentRed, Color.White);
-            ThemeManager.StyleButton(btnResetDefault204, ThemeManager.SelectBg, ThemeManager.AccentBlue);
 
             ThemeManager.StyleButton(btnAddGroup, ThemeManager.AccentGreen, Color.White);
             ThemeManager.StyleButton(btnRemoveGroup, ThemeManager.AccentRed, Color.White);
@@ -456,14 +563,14 @@ public class SettingsModuleControl : UserControl, IAdminModule
 
         public Task OnClassroomChangedAsync()
         {
-            txtServerRoot.Text = ConfigService.Current.ServerRootPath;
-
             lstClassrooms.Items.Clear();
             foreach (var c in ConfigService.Current.Classrooms)
                 lstClassrooms.Items.Add(c);
 
             if (lstClassrooms.Items.Count > 0)
                 lstClassrooms.SelectedIndex = Math.Max(0, Math.Min(ConfigService.Current.SelectedClassroomIndex, lstClassrooms.Items.Count - 1));
+            else
+                txtServerRoot.Text = ConfigService.Current.ServerRootPath;
 
             return Task.CompletedTask;
         }
@@ -478,20 +585,91 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 isLoadingRoom = true;
                 txtRoomName.Text = c.Name;
                 txtRoomServerFolder.Text = c.ServerFolderName;
+                txtServerRoot.Text = GetClassroomPath(c);
                 RefreshComputersGrid(c);
                 RefreshGroupsList(c);
                 isLoadingRoom = false;
             }
         }
 
+        private static string GetClassroomPath(ClassroomConfig c)
+        {
+            if (!string.IsNullOrWhiteSpace(c.ServerPath)) return c.ServerPath;
+            if (string.IsNullOrWhiteSpace(c.ServerFolderName)) return ConfigService.Current.ServerRootPath;
+            return Path.Combine(ConfigService.Current.ServerRootPath.TrimEnd('\\'), c.ServerFolderName.Trim('\\'));
+        }
+
         private void RefreshComputersGrid(ClassroomConfig c)
         {
+            string prefix = c.Computers.FirstOrDefault()?.IpAddress;
+            prefix = prefix != null && prefix.Split('.').Length == 4
+                ? string.Join(".", prefix.Split('.').Take(3)) + "."
+                : "192.168.1.";
             dgvRoomComputers.Rows.Clear();
+            tabComputers.Text = $"🖥️ Компьютеры ({c.Computers.Count} ПК)";
             for (int i = 0; i < c.Computers.Count; i++)
             {
                 var pc = c.Computers[i];
                 dgvRoomComputers.Rows.Add(i + 1, pc.DisplayName, pc.HostName, pc.IpAddress);
             }
+        }
+
+        private void AddComputerRowToGrid()
+        {
+            if (dgvRoomComputers == null) return;
+
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var usedOctets = new HashSet<int>();
+            string prefix = "192.168.1.";
+
+            foreach (DataGridViewRow row in dgvRoomComputers.Rows)
+            {
+                string display = row.Cells["colDisplay"].Value?.ToString()?.Trim() ?? "";
+                string host = row.Cells["colHost"].Value?.ToString()?.Trim() ?? "";
+                string ip = row.Cells["colIp"].Value?.ToString()?.Trim() ?? "";
+                if (!string.IsNullOrWhiteSpace(display)) usedNames.Add(display);
+                if (!string.IsNullOrWhiteSpace(host)) usedNames.Add(host);
+                var parts = ip.Split('.');
+                if (parts.Length == 4)
+                {
+                    prefix = string.Join(".", parts.Take(3)) + ".";
+                    if (int.TryParse(parts[3], out int octet)) usedOctets.Add(octet);
+                }
+            }
+
+            int nextNumber = 1;
+            foreach (string name in usedNames)
+                if (name.StartsWith("Student", StringComparison.OrdinalIgnoreCase) &&
+                    int.TryParse(name.Substring(7), out int parsed))
+                    nextNumber = Math.Max(nextNumber, parsed + 1);
+
+            string newName;
+            do { newName = $"Student{nextNumber++:D2}"; } while (usedNames.Contains(newName));
+
+            int nextOctet = usedOctets.DefaultIfEmpty(20).Max() + 1;
+            if (nextOctet > 254)
+            {
+                nextOctet = Enumerable.Range(21, 234).FirstOrDefault(value => !usedOctets.Contains(value));
+                if (nextOctet == 0)
+                {
+                    MessageBox.Show("В выбранной подсети нет свободных IP-адресов.",
+                        "Добавление компьютера", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+
+            int rowIndex = dgvRoomComputers.Rows.Add(dgvRoomComputers.Rows.Count + 1, newName, newName, prefix + nextOctet);
+            dgvRoomComputers.ClearSelection();
+            dgvRoomComputers.Rows[rowIndex].Selected = true;
+            RenumberComputerRows();
+        }
+
+        private void RenumberComputerRows()
+        {
+            for (int i = 0; i < dgvRoomComputers.Rows.Count; i++)
+                dgvRoomComputers.Rows[i].Cells["colNum"].Value = i + 1;
+
+            tabComputers.Text = $"🖥️ Компьютеры ({dgvRoomComputers.Rows.Count} ПК)";
         }
 
         private void CommitCurrentComputersGrid()
@@ -508,15 +686,18 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 string host = row.Cells["colHost"].Value?.ToString()?.Trim() ?? "";
                 string ip = row.Cells["colIp"].Value?.ToString()?.Trim() ?? "";
 
-                if (string.IsNullOrWhiteSpace(display) && string.IsNullOrWhiteSpace(host) && string.IsNullOrWhiteSpace(ip))
-                    continue;
-
-                updated.Add(new ComputerEntry
+                int number = updated.Count + 1;
+                string fallbackName = $"Student{number:D2}";
+                if (string.IsNullOrWhiteSpace(host)) host = fallbackName;
+                if (string.IsNullOrWhiteSpace(display)) display = host;
+                if (string.IsNullOrWhiteSpace(ip))
                 {
-                    DisplayName = string.IsNullOrWhiteSpace(display) ? host : display,
-                    HostName = host,
-                    IpAddress = ip
-                });
+                    string firstIp = c.Computers.FirstOrDefault()?.IpAddress ?? "192.168.1.21";
+                    string[] octets = firstIp.Split('.');
+                    string prefix = octets.Length == 4 ? string.Join(".", octets.Take(3)) + "." : "192.168.1.";
+                    ip = prefix + (20 + number);
+                }
+                updated.Add(new ComputerEntry { DisplayName = display, HostName = host, IpAddress = ip });
             }
             c.Computers = updated;
         }
@@ -531,7 +712,9 @@ public class SettingsModuleControl : UserControl, IAdminModule
         private void BtnScanServer_Click(object sender, EventArgs e)
         {
             if (!(lstClassrooms.SelectedItem is ClassroomConfig c)) return;
-            string basePath = Path.Combine(txtServerRoot.Text.Trim().TrimEnd('\\'), c.ServerFolderName.Trim('\\'));
+            string basePath = txtServerRoot.Text.Trim().TrimEnd('\\');
+            c.ServerPath = basePath;
+            c.ServerFolderName = string.Empty;
             if (!Directory.Exists(basePath))
             {
                 MessageBox.Show($"Путь не найден:\n{basePath}", "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Warning);

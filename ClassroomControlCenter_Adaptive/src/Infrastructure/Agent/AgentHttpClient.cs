@@ -65,6 +65,49 @@ public static class AgentHttpClient
         }
     }
 
+    /// <summary>Получает версию агента из /status.</summary>
+    public static async Task<(bool Ok, string Version, string Message)> GetVersionAsync(
+        string ipOrHost, int port = DefaultPort, int timeoutMs = 1800, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ipOrHost))
+            return (false, "", "Не указан IP/имя компьютера");
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(timeoutMs);
+        try
+        {
+            using var response = await Http.GetAsync($"http://{ipOrHost.Trim()}:{port}/status", timeout.Token);
+            if (!response.IsSuccessStatusCode)
+                return (false, "", $"HTTP {(int)response.StatusCode}");
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("success", out var success) || !success.GetBoolean())
+                return (false, "", "Агент вернул ошибку");
+            if (root.TryGetProperty("data", out var data) &&
+                data.ValueKind == JsonValueKind.Object &&
+                data.TryGetProperty("version", out var version))
+                return (true, version.ToString(), "");
+            return (false, "", "Версия не передана агентом");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        { return (false, "", "Таймаут проверки агента"); }
+        catch (Exception ex) { return (false, "", ex.Message); }
+    }
+
+    /// <summary>Читает актуальную версию из опубликованного манифеста.</summary>
+    public static async Task<string?> GetLatestVersionAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await Http.GetAsync(
+                "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/feature/automatic-updates/updates/agent/latest.json", ct);
+            if (!response.IsSuccessStatusCode) return null;
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            return doc.RootElement.TryGetProperty("version", out var version) ? version.GetString() : null;
+        }
+        catch { return null; }
+    }
+
     /// <summary>
     /// Отправляет команду агенту на указанный IP.
     /// </summary>
@@ -126,17 +169,20 @@ public static class AgentHttpClient
 
     /// <summary>Отправляет команду агенту и возвращает также структурированные данные.</summary>
     public static async Task<(bool Ok, string Message, JsonElement? Data)> SendCommandDetailedAsync(
-        string ipOrHost, string commandName, int port = DefaultPort, CancellationToken ct = default)
+        string ipOrHost, string commandName, int port = DefaultPort, CancellationToken ct = default,
+        int timeoutMs = 3000)
     {
         if (string.IsNullOrWhiteSpace(ipOrHost))
             return (false, "Не указан IP/имя компьютера", null);
         string url = $"http://{ipOrHost.Trim()}:{port}/command";
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(timeoutMs);
         try
         {
             var payload = new { name = commandName };
             using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-            using var response = await Http.PostAsync(url, content, ct);
-            string body = await response.Content.ReadAsStringAsync(ct);
+            using var response = await Http.PostAsync(url, content, timeout.Token);
+            string body = await response.Content.ReadAsStringAsync(timeout.Token);
             if (string.IsNullOrWhiteSpace(body))
                 return (false, $"Пустой ответ агента (HTTP {(int)response.StatusCode})", null);
             using var document = JsonDocument.Parse(body);
@@ -147,12 +193,56 @@ public static class AgentHttpClient
             if (!response.IsSuccessStatusCode && success) success = false;
             return (success, message, data);
         }
-        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return (false, "Таймаут ожидания ответа агента", null);
+            return (false, $"Таймаут ожидания ответа агента ({timeoutMs} мс)", null);
         }
         catch (HttpRequestException ex) { return (false, $"Нет связи с агентом: {ex.Message}", null); }
         catch (Exception ex) { return (false, ex.Message, null); }
+    }
+
+
+    /// <summary>Отправляет команду с параметрами (например, для обновления агента).</summary>
+    public static async Task<(bool Ok, string Message)> SendCommandWithParametersAsync(
+        string ipOrHost,
+        string commandName,
+        IReadOnlyDictionary<string, string> parameters,
+        int port = DefaultPort,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(ipOrHost))
+            return (false, "Не указан IP/имя компьютера");
+
+        string url = $"http://{ipOrHost.Trim()}:{port}/command";
+        try
+        {
+            var payload = new { name = commandName, parameters };
+            using var content = new StringContent(
+                JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            using var response = await Http.PostAsync(url, content, ct);
+            string body = await response.Content.ReadAsStringAsync(ct);
+            if (string.IsNullOrWhiteSpace(body))
+                return (false, $"Пустой ответ агента (HTTP {(int)response.StatusCode})");
+
+            var result = JsonSerializer.Deserialize<AgentResponse>(body, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+            return (response.IsSuccessStatusCode && result?.Success == true,
+                result?.Message ?? $"HTTP {(int)response.StatusCode}");
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return (false, "Таймаут ожидания ответа агента");
+        }
+        catch (HttpRequestException ex)
+        {
+            return (false, $"Нет связи с агентом: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
     }
 
 }

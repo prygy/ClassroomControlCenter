@@ -1,0 +1,187 @@
+name: ClassroomAgent installer build
+
+on:
+  push:
+    branches:
+      - feature/automatic-updates
+      - main
+    paths:
+      - 'WorkerService1/**'
+      - 'AgentTray/**'
+      - 'ClassroomAgentInstaller/**'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'WorkerService1/**'
+      - 'AgentTray/**'
+      - 'ClassroomAgentInstaller/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Read and validate agent versions
+        shell: pwsh
+        run: |
+          [xml]$agentProject = Get-Content "WorkerService1/WorkerService1.csproj"
+          [xml]$trayProject = Get-Content "AgentTray/ClassroomAgentTray.csproj"
+          $agentVersion = $agentProject.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1 -ExpandProperty Version
+          $trayVersion = $trayProject.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1 -ExpandProperty Version
+          if (-not $agentVersion -or -not $trayVersion) { throw "Agent or tray version is missing." }
+          if ($agentVersion -ne $trayVersion) {
+            throw "Agent version ($agentVersion) and tray version ($trayVersion) differ."
+          }
+          "AGENT_VERSION=$agentVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Remove tracked and cached build outputs
+        shell: pwsh
+        run: |
+          $paths = @(
+            "WorkerService1/bin",
+            "WorkerService1/obj",
+            "AgentTray/bin",
+            "AgentTray/obj",
+            "ClassroomAgentInstaller/publish",
+            "ClassroomAgentInstaller/TrayPublish",
+            "ClassroomAgentInstaller/Output"
+          )
+          foreach ($path in $paths) {
+            if (Test-Path $path) {
+              Remove-Item $path -Recurse -Force
+            }
+          }
+          New-Item -ItemType Directory -Force "ClassroomAgentInstaller/publish" | Out-Null
+          New-Item -ItemType Directory -Force "ClassroomAgentInstaller/TrayPublish" | Out-Null
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Publish ClassroomAgent from clean source
+        run: >
+          dotnet publish WorkerService1/WorkerService1.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          --output ClassroomAgentInstaller/publish
+
+      - name: Publish ClassroomAgentTray from clean source
+        run: >
+          dotnet publish AgentTray/ClassroomAgentTray.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          --output ClassroomAgentInstaller/TrayPublish
+
+      - name: Verify published binaries and installer versions
+        shell: pwsh
+        run: |
+          $agentExe = "ClassroomAgentInstaller/publish/ClassroomAgent.exe"
+          $trayExe = "ClassroomAgentInstaller/TrayPublish/ClassroomAgentTray.exe"
+          foreach ($file in @($agentExe, $trayExe)) {
+            if (-not (Test-Path $file)) { throw "Published executable was not found: $file" }
+          }
+
+          $agentVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($agentExe).FileVersion
+          $trayVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($trayExe).FileVersion
+          if ($agentVersion -ne $env:AGENT_VERSION) {
+            throw "Agent EXE version ($agentVersion) does not match project version ($env:AGENT_VERSION)."
+          }
+          if ($trayVersion -ne $env:AGENT_VERSION) {
+            throw "Tray EXE version ($trayVersion) does not match project version ($env:AGENT_VERSION)."
+          }
+
+          $installerScript = Get-Content "ClassroomAgentInstaller/ClassroomAgent.iss" -Raw
+          if ($installerScript -notmatch '(?m)^#define MyAppVersion "([^"]+)"') {
+            throw "MyAppVersion was not found in ClassroomAgent.iss."
+          }
+          if ($Matches[1] -ne $env:AGENT_VERSION) {
+            throw "Installer version ($($Matches[1])) does not match agent version ($env:AGENT_VERSION)."
+          }
+
+          Write-Host "Verified agent: $agentVersion ($((Get-Item $agentExe).Length) bytes)"
+          Write-Host "Verified tray:  $trayVersion ($((Get-Item $trayExe).Length) bytes)"
+
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup compiler ISCC.exe was not found."
+          }
+          & $iscc "ClassroomAgentInstaller/ClassroomAgent.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
+          }
+          $installer = "ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe"
+          if (-not (Test-Path $installer)) {
+            throw "Installer output was not created: $installer"
+          }
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          "$hash  ClassroomAgent-Setup.exe" | Set-Content "ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe.sha256.txt" -Encoding ascii
+
+      - name: Upload ready installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClassroomAgent-Setup-${{ env.AGENT_VERSION }}
+          path: |
+            ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe
+            ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe.sha256.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub prerelease for agent updater
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: classroom-agent-v${{ env.AGENT_VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: ClassroomAgent ${{ env.AGENT_VERSION }}
+          prerelease: true
+          make_latest: false
+          generate_release_notes: false
+          files: |
+            ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe
+            ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe.sha256.txt
+
+      - name: Update auto-update manifest
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          $installer = "ClassroomAgentInstaller/Output/ClassroomAgent-Setup.exe"
+          $manifestPath = "updates/agent/latest.json"
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
+          $manifest.enabled = $true
+          $manifest.version = $env:AGENT_VERSION
+          $manifest.downloadUrl = "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-agent-v$env:AGENT_VERSION/ClassroomAgent-Setup.exe"
+          $manifest.sha256 = $hash
+          $manifest.releaseNotes = "ClassroomAgent $env:AGENT_VERSION: обновлены агент и трей; сборка выполняется без использования старых bin/obj и publish-файлов."
+          $manifest | ConvertTo-Json -Depth 10 | Set-Content $manifestPath -Encoding utf8
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add $manifestPath
+          git commit -m "Update ClassroomAgent $env:AGENT_VERSION release manifest [skip ci]"
+          git push origin "HEAD:$env:GITHUB_REF_NAME"
