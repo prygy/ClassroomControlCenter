@@ -11,7 +11,7 @@ public sealed class AgentAutoUpdateWorker(
     IServiceProvider services) : BackgroundService
 {
     private const string ManifestUrl =
-        "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/feature/automatic-updates/updates/agent/latest.json";
+        "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/main/updates/agent/latest.json";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
     private static readonly JsonSerializerOptions JsonOptions = new()
