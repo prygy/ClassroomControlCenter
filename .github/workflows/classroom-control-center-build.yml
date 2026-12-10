@@ -52,10 +52,7 @@ jobs:
       - name: Verify executable
         shell: pwsh
         run: |
-          $exe = "artifacts/CCC/test1.exe"
-          if (-not (Test-Path $exe)) {
-            $exe = "artifacts/CCC/ClassroomControlCenter_Adaptive.exe"
-          }
+          $exe = "artifacts/CCC/ClassroomControlCenter.exe"
           if (-not (Test-Path $exe)) {
             Get-ChildItem "artifacts/CCC"
             throw "CCC executable was not produced."
