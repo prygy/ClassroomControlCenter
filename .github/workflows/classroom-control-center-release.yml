@@ -2,14 +2,19 @@ name: Classroom Control Center release
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - "ClassroomControlCenter_Adaptive/test1.csproj"
+      - ".github/workflows/classroom-control-center-release.yml"
     tags:
       - "ccc-v*"
   workflow_dispatch:
     inputs:
       version:
-        description: "Версия CCC, например 1.0.1"
+        description: "Версия CCC, например 1.0.1.1"
         required: true
-        default: "1.0.1"
+        default: "1.0.1.1"
 
 permissions:
   contents: write
@@ -38,11 +43,14 @@ jobs:
         run: |
           if ($env:GITHUB_REF_TYPE -eq "tag") {
             $version = $env:GITHUB_REF_NAME -replace '^ccc-v', ''
-          } else {
+          } elseif ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
             $version = $env:DISPATCH_VERSION
+          } else {
+            [xml]$project = Get-Content "ClassroomControlCenter_Adaptive/test1.csproj"
+            $version = $project.Project.PropertyGroup.Version
           }
           if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
-            throw "Version must be numeric, for example 1.0.1."
+            throw "Version must be numeric, for example 1.0.1.1."
           }
           $tag = "ccc-v$version"
           "CCC_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
