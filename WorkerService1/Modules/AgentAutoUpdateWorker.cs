@@ -34,7 +34,12 @@ public sealed class AgentAutoUpdateWorker(
         try
         {
             logger.LogInformation("Автообновление: проверка манифеста {ManifestUrl}", ManifestUrl);
-            using var response = await Http.GetAsync(ManifestUrl, HttpCompletionOption.ResponseHeadersRead, token);
+            // GitHub raw/CDN can briefly serve a stale manifest. Use a unique URL and explicit no-cache headers.
+            string freshManifestUrl = $"{ManifestUrl}?nocache={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}-{Guid.NewGuid():N}";
+            using var request = new HttpRequestMessage(HttpMethod.Get, freshManifestUrl);
+            request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache, no-store, max-age=0");
+            request.Headers.TryAddWithoutValidation("Pragma", "no-cache");
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
             if (!response.IsSuccessStatusCode)
                 return new(false, $"Манифест обновлений недоступен: HTTP {(int)response.StatusCode}");
 

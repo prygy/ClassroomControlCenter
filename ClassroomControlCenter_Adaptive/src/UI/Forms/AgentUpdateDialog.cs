@@ -113,8 +113,12 @@ public sealed class AgentUpdateDialog : Form
     private static async Task<LatestAgentManifest?> ReadLatestManifestAsync()
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-        using var response = await http.GetAsync(
-            "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/main/updates/agent/latest.json");
+        const string manifestUrl = "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/main/updates/agent/latest.json";
+        string freshManifestUrl = $"{manifestUrl}?nocache={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}-{Guid.NewGuid():N}";
+        using var request = new HttpRequestMessage(HttpMethod.Get, freshManifestUrl);
+        request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache, no-store, max-age=0");
+        request.Headers.TryAddWithoutValidation("Pragma", "no-cache");
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync();
         return await JsonSerializer.DeserializeAsync<LatestAgentManifest>(

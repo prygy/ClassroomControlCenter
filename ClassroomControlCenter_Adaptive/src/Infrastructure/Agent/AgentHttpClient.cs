@@ -99,8 +99,12 @@ public static class AgentHttpClient
     {
         try
         {
-            using var response = await Http.GetAsync(
-                "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/main/updates/agent/latest.json", ct);
+            const string manifestUrl = "https://raw.githubusercontent.com/prygy/ClassroomControlCenter/main/updates/agent/latest.json";
+            string freshManifestUrl = $"{manifestUrl}?nocache={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}-{Guid.NewGuid():N}";
+            using var request = new HttpRequestMessage(HttpMethod.Get, freshManifestUrl);
+            request.Headers.TryAddWithoutValidation("Cache-Control", "no-cache, no-store, max-age=0");
+            request.Headers.TryAddWithoutValidation("Pragma", "no-cache");
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             if (!response.IsSuccessStatusCode) return null;
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
             return doc.RootElement.TryGetProperty("version", out var version) ? version.GetString() : null;
