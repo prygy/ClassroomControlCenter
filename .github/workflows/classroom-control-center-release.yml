@@ -1,0 +1,91 @@
+name: Classroom Control Center release
+
+on:
+  push:
+    tags:
+      - "ccc-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия CCC, например 1.0.1"
+        required: true
+        default: "1.0.1"
+
+permissions:
+  contents: write
+
+jobs:
+  release-ccc:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore ClassroomControlCenter_Adaptive/test1.csproj
+
+      - name: Publish CCC
+        shell: pwsh
+        env:
+          DISPATCH_VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $version = $env:GITHUB_REF_NAME -replace '^ccc-v', ''
+          } else {
+            $version = $env:DISPATCH_VERSION
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
+            throw "Version must be numeric, for example 1.0.1."
+          }
+          $tag = "ccc-v$version"
+          "CCC_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
+          dotnet publish ClassroomControlCenter_Adaptive/test1.csproj `
+            --configuration Release `
+            --runtime win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:Version=$version `
+            --output artifacts/CCC
+          $exe = Get-ChildItem "artifacts/CCC" -Filter *.exe | Select-Object -First 1
+          if (-not $exe) {
+            Get-ChildItem "artifacts/CCC"
+            throw "CCC executable was not produced."
+          }
+          Compress-Archive -Path "artifacts/CCC/*" -DestinationPath "artifacts/ClassroomControlCenter.zip" -Force
+          $hash = (Get-FileHash "artifacts/ClassroomControlCenter.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "CCC_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "CCC_SHA256=$hash" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.CCC_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Classroom Control Center ${{ env.CCC_VERSION }}
+          generate_release_notes: true
+          files: artifacts/ClassroomControlCenter.zip
+          fail_on_unmatched_files: true
+
+      - name: Update latest CCC manifest on main
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $manifest = @{
+            enabled = $true
+            version = $env:CCC_VERSION
+            downloadUrl = "https://github.com/prygy/ClassroomControlCenter/releases/download/$($env:CCC_TAG)/ClassroomControlCenter.zip"
+            sha256 = $env:CCC_SHA256
+          } | ConvertTo-Json
+          $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($manifest))
+          $existing = gh api "repos/prygy/ClassroomControlCenter/contents/updates/ccc/latest.json?ref=main" | ConvertFrom-Json
+          gh api "repos/prygy/ClassroomControlCenter/contents/updates/ccc/latest.json" --method PUT -f message="Update CCC manifest to $($env:CCC_VERSION)" -f content="$encoded" -f sha="$($existing.sha)" -f branch="main"

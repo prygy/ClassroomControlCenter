@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <StartupObject>test1.Program</StartupObject>
+    <Version>1.0.0</Version>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 </Project>
