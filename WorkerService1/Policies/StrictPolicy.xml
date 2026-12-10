@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppLockerPolicy Version="1">
+  <RuleCollection Type="Exe" EnforcementMode="Enabled">
+    <FilePathRule Id="E10D44F9-11A6-4E5B-B2E7-6D58B3406225" Name="Allow: Windows" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Windows\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="E86526E8-FF56-4D4D-8DBA-8879EF83F098" Name="Allow: Program Files" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Program Files\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="5844A88C-6F78-4709-8E85-36DDC3E8449A" Name="Allow: Program Files x86" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Program Files (x86)\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="4C9505F1-1516-4C8F-A05B-D6D81F7EF99B" Name="Allow: ProgramData" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\ProgramData\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="EBBC92C7-0416-4F42-A9D5-B9EDB2B4B22D" Name="Allow: User AppData" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Users\*\AppData\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="DD94BEE8-C1E0-400E-8F31-FF1A293933BC" Name="Allow: Network paths" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="\\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="C32F579D-5B68-4BA3-BED0-DC21373E7383" Name="Allow: ClassroomAgent" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Program Files\ClassroomAgent\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="E60B2918-8AA6-4845-A9C7-A648449013F8" Name="Allow: ClassroomAgent data" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\ProgramData\ClassroomAgent\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="CCC973CD-549C-43FD-A489-DE433D00756B" Name="Allow: Source repos" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="C:\Users\*\source\repos\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="EBE2602F-CAF1-48CE-9DD8-95D20C8E62DB" Name="Allow: Drive D" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="D:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+    <FilePathRule Id="9A4C0E0F-86D8-46D8-8F84-12873389368A" Name="Allow: Drive E" Description="Allowed executable path" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions><FilePathCondition Path="E:\*" /></Conditions>
+      <Exceptions />
+    </FilePathRule>
+  </RuleCollection>
+  <RuleCollection Type="Msi" EnforcementMode="NotConfigured" />
+  <RuleCollection Type="Script" EnforcementMode="NotConfigured" />
+  <RuleCollection Type="Dll" EnforcementMode="NotConfigured" />
+  <RuleCollection Type="Appx" EnforcementMode="Enabled">
+    <FilePublisherRule Id="A6B329B5-4068-4334-803C-8523E06C4C82" Name="Allow all packaged apps" Description="Allow packaged applications" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions>
+        <FilePublisherCondition PublisherName="*" ProductName="*" BinaryName="*">
+          <BinaryVersionRange LowSection="0.0.0.0" HighSection="*" />
+        </FilePublisherCondition>
+      </Conditions>
+      <Exceptions />
+    </FilePublisherRule>
+  </RuleCollection>
+</AppLockerPolicy>

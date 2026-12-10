@@ -5,7 +5,7 @@
 /// </summary>
 public partial class Form1 : Form
 {
-    private const int SidebarExpandedWidth = 248;
+    private const int SidebarExpandedWidth = 264;
     private const int SidebarCollapsedWidth = 72;
 
     private TableLayoutPanel rootLayout = null!;
@@ -200,6 +200,7 @@ public partial class Form1 : Form
         AddNavButton("applocker", "▣", "Блокировка программ");
         AddNavButton("server_folders", "▤", "Папки на сервере");
         AddNavButton("scheduler", "◷", "Планировщик");
+        AddNavButton("experimental", "⚗", "Экспериментальные");
 
         var separator = new Panel
         {
@@ -210,7 +211,7 @@ public partial class Form1 : Form
             Tag = "separator"
         };
         pnlNavigation.Controls.Add(separator);
-        AddNavButton("settings", "⚙", "Настройки сети");
+        AddNavButton("settings", "⚙", "Настройки кабинета");
 
         pnlNavigation.SizeChanged += (_, _) => ResizeNavigationButtons();
     }
@@ -222,14 +223,14 @@ public partial class Form1 : Form
         var button = new Button
         {
             Tag = key,
-            Text = $"{glyph}     {title}",
-            Width = 214,
+            Text = $"{glyph}  {title}",
+            Width = 236,
             Height = 44,
             Margin = new Padding(0, 3, 0, 3),
-            Padding = new Padding(12, 0, 8, 0),
+            Padding = new Padding(8, 0, 4, 0),
             FlatStyle = FlatStyle.Flat,
             TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font("Segoe UI", 9.2F, FontStyle.Regular),
+            Font = new Font("Segoe UI", 8.8F, FontStyle.Regular),
             Cursor = Cursors.Hand,
             UseVisualStyleBackColor = false,
             BackColor = ThemeManager.BgSidebar,
@@ -343,7 +344,7 @@ public partial class Form1 : Form
         };
         topBarLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         // Reserve enough room for both controls so the theme button cannot be clipped.
-        topBarLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 360F));
+        topBarLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 236F));
 
         var titlePanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
 
@@ -388,16 +389,17 @@ public partial class Form1 : Form
         pnlTopActions = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.LeftToRight,
+            FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
             AutoSize = false,
-            Padding = new Padding(0, 12, 2, 0),
+            Padding = new Padding(0, 12, 0, 0),
             Margin = Padding.Empty,
             BackColor = Color.Transparent
         };
 
         cmbGlobalClassroom = new ComboBox
         {
+            Visible = false,
             Width = 178,
             Height = 34,
             DropDownStyle = ComboBoxStyle.DropDownList,
@@ -429,8 +431,9 @@ public partial class Form1 : Form
             Font = new Font("Segoe UI", 12F, FontStyle.Regular),
             Cursor = Cursors.Hand,
             UseVisualStyleBackColor = false,
-            Margin = Padding.Empty,
-            TextAlign = ContentAlignment.MiddleCenter
+            Margin = new Padding(0),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Anchor = AnchorStyles.Top | AnchorStyles.Right
         };
         btnGlobalTheme.FlatAppearance.BorderSize = 1;
         btnGlobalTheme.Click += (_, _) => ThemeManager.Toggle();
@@ -494,11 +497,10 @@ public partial class Form1 : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this,
-                showNoUpdate
-                    ? $"Не удалось проверить или установить обновление CCC.\n\n{ex.Message}"
-                    : $"Не удалось проверить обновление CCC.\n\n{ex.Message}",
-                "Обновление CCC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (showNoUpdate)
+                MessageBox.Show(this,
+                    $"Не удалось проверить или установить обновление CCC.\n\n{ex.Message}",
+                    "Обновление CCC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {
@@ -550,9 +552,9 @@ public partial class Form1 : Form
             }
             else
             {
-                btn.Text = $"{meta.Glyph}     {meta.Title}";
+                btn.Text = $"{meta.Glyph}  {meta.Title}";
                 btn.TextAlign = ContentAlignment.MiddleLeft;
-                btn.Padding = new Padding(12, 0, 8, 0);
+                btn.Padding = new Padding(8, 0, 4, 0);
                 btn.Height = 44;
             }
         }
@@ -609,6 +611,7 @@ public partial class Form1 : Form
             "приложений (AppLocker)");
         modules["server_folders"] = new ServerFoldersModuleControl();
         modules["scheduler"] = new DownloadScriptModuleControl();
+        modules["experimental"] = new ExperimentalModuleControl();
         modules["settings"] = new SettingsModuleControl(PopulateClassrooms);
 
         foreach (var control in modules.Values)

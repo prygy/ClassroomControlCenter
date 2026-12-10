@@ -12,6 +12,8 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
     private readonly Label _summary = new();
     private readonly Label _hint = new();
     private bool _busy;
+    private int _viewGeneration;
+    private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 15000 };
 
     public string ModuleTitle => "Планировщик заданий";
     public string ModuleSubtitle => "Проверка и настройка автоматической очистки на ученических компьютерах";
@@ -20,6 +22,24 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
     {
         BuildUi();
         ApplyTheme();
+        _statusTimer.Tick += async (_, _) =>
+        {
+            if (Visible && !IsDisposed && !_busy) await CheckAllAsync();
+        };
+        VisibleChanged += async (_, _) =>
+        {
+            if (Visible && !IsDisposed)
+            {
+                _statusTimer.Start();
+                await CheckAllAsync();
+            }
+            else
+            {
+                _viewGeneration++;
+                _statusTimer.Stop();
+            }
+        };
+        Disposed += (_, _) => { _viewGeneration++; _statusTimer.Stop(); };
     }
 
     private void BuildUi()
@@ -56,7 +76,6 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Computer", HeaderText = "Компьютер", FillWeight = 30, ReadOnly = true });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Ip", HeaderText = "IP-адрес", FillWeight = 22, ReadOnly = true });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "DownloadScript", FillWeight = 25, ReadOnly = true });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Details", HeaderText = "Подробности", FillWeight = 45, ReadOnly = true });
 
         var footer = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         _summary.Text = "Компьютеров: 0 | Найдено: 0 | Не настроено: 0 | Недоступно: 0";
@@ -92,7 +111,7 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
         if (classroom == null) { UpdateSummary(); return; }
         foreach (var pc in classroom.Computers)
         {
-            int row = _grid.Rows.Add(false, pc.DisplayName, pc.IpAddress, "Не проверено", "");
+            int row = _grid.Rows.Add(false, pc.DisplayName, pc.IpAddress, "Не проверено");
             _grid.Rows[row].Tag = pc;
         }
         UpdateSummary();
@@ -197,36 +216,82 @@ public sealed class DownloadScriptModuleControl : UserControl, IAdminModule
     private async Task RunForRowsAsync(Func<ComputerEntry, DataGridViewRow, Task> action, List<DataGridViewRow>? rows = null)
     {
         _busy = true;
+        int generation = _viewGeneration;
         _checkSelectedButton.Enabled = false;
         _checkAllButton.Enabled = false;
         _setupButton.Enabled = false;
         try
         {
-            var targets = rows ?? _grid.Rows.Cast<DataGridViewRow>().ToList();
-            foreach (var row in targets)
+            // Проверяем не более четырёх компьютеров одновременно — так же,
+            // как в модулях персонализации и AppLocker. Это ускоряет обход кабинета,
+            // не создавая чрезмерное количество одновременных HTTP-запросов.
+            var targets = (rows ?? _grid.Rows.Cast<DataGridViewRow>().ToList())
+                .Where(row => row.Tag is ComputerEntry)
+                .ToList();
+
+            using var semaphore = new SemaphoreSlim(4, 4);
+            var tasks = targets.Select(async row =>
             {
-                if (row.Tag is not ComputerEntry pc) continue;
-                row.Cells["Status"].Value = "Выполняется...";
-                row.Cells["Details"].Value = "Ожидание ответа агента";
-                try { await action(pc, row); }
-                catch (Exception ex) { SetRow(row, "Ошибка", ex.Message, false); }
-            }
+                if (generation != Volatile.Read(ref _viewGeneration) || IsDisposed)
+                    return;
+
+                if (row.Tag is not ComputerEntry pc)
+                    return;
+
+                await semaphore.WaitAsync();
+                try
+                {
+                    if (generation != Volatile.Read(ref _viewGeneration) || IsDisposed)
+                        return;
+
+                    SetRow(row, "Выполняется...", "", false, generation);
+                    try
+                    {
+                        await action(pc, row);
+                    }
+                    catch (Exception ex)
+                    {
+                        SetRow(row, "Ошибка", ex.Message, false, generation);
+                    }
+                }
+                finally
+                {
+                    semaphore.Release();
+                }
+            }).ToArray();
+
+            await Task.WhenAll(tasks);
         }
         finally
         {
             _busy = false;
-            _checkSelectedButton.Enabled = true;
-            _checkAllButton.Enabled = true;
-            _setupButton.Enabled = true;
-            UpdateSummary();
+            if (!IsDisposed && IsHandleCreated)
+            {
+                _checkSelectedButton.Enabled = true;
+                _checkAllButton.Enabled = true;
+                _setupButton.Enabled = true;
+                UpdateSummary();
+            }
         }
     }
 
-    private void SetRow(DataGridViewRow row, string status, string details, bool success)
+    private bool CanUpdateRow(DataGridViewRow row, int generation) =>
+        !IsDisposed && IsHandleCreated && Visible && generation == _viewGeneration
+        && row.DataGridView == _grid && !row.IsNewRow && _grid.Columns.Contains("Status");
+
+    private void SetRow(DataGridViewRow row, string status, string details, bool success, int? generation = null)
     {
-        if (InvokeRequired) { BeginInvoke((Action)(() => SetRow(row, status, details, success))); return; }
-        row.Cells["Status"].Value = status;
-        row.Cells["Details"].Value = details.Length > 240 ? details[..240] : details;
+        if (IsDisposed || !IsHandleCreated) return;
+        int expectedGeneration = generation ?? _viewGeneration;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke((Action)(() => SetRow(row, status, details, success, expectedGeneration))); }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
+            return;
+        }
+        if (!CanUpdateRow(row, expectedGeneration)) return;
+        row.Cells[_grid.Columns["Status"].Index].Value = status;
         row.DefaultCellStyle.ForeColor = success ? ThemeManager.AccentGreen : (status.StartsWith("Ошибка") ? ThemeManager.AccentRed : ThemeManager.TextPrimary);
     }
 

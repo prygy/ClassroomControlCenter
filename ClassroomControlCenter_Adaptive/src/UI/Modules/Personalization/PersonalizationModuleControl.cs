@@ -2,12 +2,13 @@ namespace test1;
 
 public sealed class PersonalizationModuleControl : BulkActionModuleControl
 {
+    protected override string StatusPropertyName => "PersonalizationBlocked";
     public PersonalizationModuleControl()
         : base(
             "Персонализация ПК",
             "Блокировка смены обоев, тем оформления и параметров рабочего стола",
             "УПРАВЛЕНИЕ ПЕРСОНАЛИЗАЦИЕЙ",
-            "Отправляет команды Personalization.Block / Unblock агенту ClassroomAgent по HTTP (порт 5051).",
+            "Настройка параметров рабочего стола выбранных компьютеров.",
             "Заблокировать",
             "Разблокировать")
     {
@@ -20,7 +21,7 @@ public sealed class PersonalizationModuleControl : BulkActionModuleControl
         string command = lockPersonalization ? "Personalization.Block" : "Personalization.Unblock";
         string actionLabel = lockPersonalization ? "БЛОКИРОВКА" : "РАЗБЛОКИРОВКА";
 
-        AppendLog($"Запуск {actionLabel} через агент (HTTP :5051).", ThemeManager.AccentBlue);
+        AppendLog($"Начато: {actionLabel}.", ThemeManager.AccentBlue);
 
         int successCount = 0;
         int failCount = 0;
