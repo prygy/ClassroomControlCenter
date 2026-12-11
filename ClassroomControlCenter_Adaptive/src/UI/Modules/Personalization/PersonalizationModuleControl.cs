@@ -21,33 +21,55 @@ public sealed class PersonalizationModuleControl : BulkActionModuleControl
         string command = lockPersonalization ? "Personalization.Block" : "Personalization.Unblock";
         string actionLabel = lockPersonalization ? "БЛОКИРОВКА" : "РАЗБЛОКИРОВКА";
 
-        AppendLog($"Начато: {actionLabel}.", ThemeManager.AccentBlue);
+        AppendLog($"Начато: {actionLabel}. Отправка одновременно на {selectedPcs.Count} ПК.",
+            ThemeManager.AccentBlue);
 
+        int completed = 0;
         int successCount = 0;
         int failCount = 0;
+        int total = selectedPcs.Count;
 
-        for (int i = 0; i < selectedPcs.Count; i++)
+        // Отправляем команду каждому агенту независимо: медленный ПК не задерживает остальных.
+        var requests = selectedPcs.Select(async pc =>
         {
-            var pc = selectedPcs[i];
-            string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
+            string target = !string.IsNullOrWhiteSpace(pc.IpAddress)
+                ? pc.IpAddress
+                : pc.HostName;
 
-            ReportProgress(i, selectedPcs.Count, $"Выполнение [{i + 1}/{selectedPcs.Count}]: {pc.DisplayName}");
-
-            var (ok, message) = await AgentHttpClient.SendCommandAsync(target, command);
-
-            if (ok)
+            try
             {
-                successCount++;
-                AppendLog($"УСПЕШНО · {pc.DisplayName} ({target}): {message}", ThemeManager.AccentGreen);
-            }
-            else
-            {
-                failCount++;
-                AppendLog($"ОШИБКА · {pc.DisplayName} ({target}): {message}", ThemeManager.AccentRed);
-            }
+                var (ok, message) = await AgentHttpClient.SendCommandAsync(target, command);
 
-            ReportProgress(i + 1, selectedPcs.Count, $"Обработано {i + 1} из {selectedPcs.Count}");
-        }
+                if (ok)
+                {
+                    Interlocked.Increment(ref successCount);
+                    AppendLog($"УСПЕШНО · {pc.DisplayName} ({target}): {message}",
+                        ThemeManager.AccentGreen);
+                }
+                else
+                {
+                    Interlocked.Increment(ref failCount);
+                    AppendLog($"ОШИБКА · {pc.DisplayName} ({target}): {message}",
+                        ThemeManager.AccentRed);
+                }
+            }
+            catch (Exception ex)
+            {
+                Interlocked.Increment(ref failCount);
+                AppendLog($"ОШИБКА · {pc.DisplayName} ({target}): {ex.Message}",
+                    ThemeManager.AccentRed);
+            }
+            finally
+            {
+                int done = Interlocked.Increment(ref completed);
+                ReportProgress(done, total, $"Получены ответы: {done} из {total}");
+            }
+        }).ToArray();
+
+        await Task.WhenAll(requests);
+
+        AppendLog($"Рассылка завершена. Успешно: {successCount}, ошибок: {failCount}.",
+            failCount == 0 ? ThemeManager.AccentGreen : ThemeManager.AccentAmber);
 
         return (successCount, failCount);
     }
