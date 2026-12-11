@@ -95,122 +95,24 @@ public class SettingsModuleControl : UserControl, IAdminModule
             };
             btnWizard = ThemeManager.CreateActionButton("Мастер", Point.Empty, new Size(64, 34));
             btnWizard.Margin = new Padding(0, 0, 3, 0);
-            btnWizard.Click += (s, e) =>
-            {
-                var configuredRoom = ConfigService.GetSelectedClassroom();
-                bool hasExistingSettings = configuredRoom != null &&
-                    (configuredRoom.Computers?.Count > 0 ||
-                     !string.IsNullOrWhiteSpace(configuredRoom.ServerPath) ||
-                     !string.IsNullOrWhiteSpace(configuredRoom.ServerFolderName));
-
-                if (hasExistingSettings &&
-                    MessageBox.Show(
-                        "Первоначальная настройка уже выполнена.\n\nПовторный запуск мастера заменит текущие настройки кабинета: список компьютеров, IP-адреса и путь к папке. Продолжить?",
-                        "Повторная настройка кабинета",
-                        MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Warning) != DialogResult.Yes)
-                    return;
-
-                int selectedIndex = lstClassrooms.SelectedIndex;
-                var selectedRoom = ConfigService.GetSelectedClassroom();
-                string currentPath = selectedRoom == null ? txtServerRoot.Text.Trim() : GetClassroomPath(selectedRoom);
-                using var wizard = new InitialSetupWizardForm(
-                    selectedRoom, currentPath, selectedIndex);
-                if (wizard.ShowDialog(FindForm()) == DialogResult.OK)
-                {
-                    _ = OnClassroomChangedAsync();
-                    _onConfigSaved?.Invoke();
-                }
-            };
+            btnWizard.Click += (_, _) => RunSetupWizard();
 
             btnExport = ThemeManager.CreateActionButton("Экспорт", Point.Empty, new Size(84, 34));
             btnExport.Margin = new Padding(0, 0, 3, 0);
-            btnExport.Click += (s, e) =>
-            {
-                CommitCurrentComputersGrid();
-                ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
-                if (ConfigService.GetSelectedClassroom() is ClassroomConfig exportRoom)
-                {
-                    exportRoom.ServerPath = txtServerRoot.Text.Trim();
-                    exportRoom.ServerFolderName = string.Empty;
-                }
-                using var dialog = new SaveFileDialog
-                {
-                    Title = "Экспорт конфигурации CCC",
-                    Filter = "Конфигурация CCC (*.json)|*.json",
-                    FileName = "ClassroomControlCenter-config.json",
-                    AddExtension = true,
-                    DefaultExt = "json"
-                };
-                if (dialog.ShowDialog(FindForm()) == DialogResult.OK)
-                    ConfigService.ExportToFile(dialog.FileName);
-            };
+            btnExport.Click += (_, _) => ExportConfiguration();
 
             btnImport = ThemeManager.CreateActionButton("Импорт", Point.Empty, new Size(78, 34));
             btnImport.Margin = Padding.Empty;
-            btnImport.Click += (s, e) =>
-            {
-                using var dialog = new OpenFileDialog
-                {
-                    Title = "Импорт конфигурации CCC",
-                    Filter = "Конфигурация CCC (*.json)|*.json|Все файлы (*.*)|*.*",
-                    CheckFileExists = true
-                };
-                if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
-
-                AppConfig? imported;
-                try
-                {
-                    imported = ConfigService.ReadConfigFile(dialog.FileName);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"Не удалось прочитать файл конфигурации:\n{ex.Message}",
-                        "Импорт", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-
-                if (imported == null)
-                {
-                    MessageBox.Show("Файл не содержит корректную конфигурацию кабинета.",
-                        "Импорт", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-
-                string roomNames = string.Join(", ", imported.Classrooms.Select(c => c.Name));
-                if (MessageBox.Show(
-                    $"В файле найдены настройки: {roomNames}.\n\nЗаменить текущую конфигурацию CCC?",
-                    "Подтверждение импорта", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                    return;
-
-                try
-                {
-                    CommitCurrentComputersGrid();
-                    ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
-                    if (!ConfigService.Save()) return;
-
-                    string backupPath = ConfigService.CreateBackup();
-                    ConfigService.ReplaceCurrent(imported);
-                    _onConfigSaved?.Invoke();
-                    _ = OnClassroomChangedAsync();
-                    MessageBox.Show($"Конфигурация импортирована.\nРезервная копия сохранена:\n{backupPath}",
-                        "Импорт завершён", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"Импорт не выполнен: {ex.Message}",
-                        "Ошибка импорта", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-            };
+            btnImport.Click += (_, _) => ImportConfiguration();
 
             pnlSaveWrap.Controls.Add(btnSaveAll);
 
             btnMore = ThemeManager.CreateActionButton("Дополнительные настройки ▾", Point.Empty, new Size(190, 34));
             btnMore.Margin = Padding.Empty;
             var advancedMenu = new ContextMenuStrip();
-            advancedMenu.Items.Add("Мастер настройки", null, (_, _) => btnWizard.PerformClick());
-            advancedMenu.Items.Add("Экспорт конфигурации", null, (_, _) => btnExport.PerformClick());
-            advancedMenu.Items.Add("Импорт конфигурации", null, (_, _) => btnImport.PerformClick());
+            advancedMenu.Items.Add("Мастер настройки", null, (_, _) => RunSetupWizard());
+            advancedMenu.Items.Add("Экспорт конфигурации", null, (_, _) => ExportConfiguration());
+            advancedMenu.Items.Add("Импорт конфигурации", null, (_, _) => ImportConfiguration());
             btnMore.Click += (_, _) => advancedMenu.Show(btnMore, new Point(0, btnMore.Height));
             pnlSaveWrap.Controls.Add(btnMore);
             topGrid.Controls.Add(pnlSaveWrap, 1, 0);
@@ -485,6 +387,113 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 }
                 else if (c.HasChildren) ApplyThemeToContainer(c);
             }
+        }
+
+        private void RunSetupWizard()
+        {
+                var configuredRoom = ConfigService.GetSelectedClassroom();
+                bool hasExistingSettings = configuredRoom != null &&
+                    (configuredRoom.Computers?.Count > 0 ||
+                     !string.IsNullOrWhiteSpace(configuredRoom.ServerPath) ||
+                     !string.IsNullOrWhiteSpace(configuredRoom.ServerFolderName));
+
+                if (hasExistingSettings &&
+                    MessageBox.Show(
+                        "Первоначальная настройка уже выполнена.\n\nПовторный запуск мастера заменит текущие настройки кабинета: список компьютеров, IP-адреса и путь к папке. Продолжить?",
+                        "Повторная настройка кабинета",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning) != DialogResult.Yes)
+                    return;
+
+                int selectedIndex = lstClassrooms.SelectedIndex;
+                var selectedRoom = ConfigService.GetSelectedClassroom();
+                string currentPath = selectedRoom == null ? txtServerRoot.Text.Trim() : GetClassroomPath(selectedRoom);
+                using var wizard = new InitialSetupWizardForm(
+                    selectedRoom, currentPath, selectedIndex);
+                if (wizard.ShowDialog(FindForm()) == DialogResult.OK)
+                {
+                    _ = OnClassroomChangedAsync();
+                    _onConfigSaved?.Invoke();
+                }
+            
+        }
+
+        private void ExportConfiguration()
+        {
+                CommitCurrentComputersGrid();
+                ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                if (ConfigService.GetSelectedClassroom() is ClassroomConfig exportRoom)
+                {
+                    exportRoom.ServerPath = txtServerRoot.Text.Trim();
+                    exportRoom.ServerFolderName = string.Empty;
+                }
+                using var dialog = new SaveFileDialog
+                {
+                    Title = "Экспорт конфигурации CCC",
+                    Filter = "Конфигурация CCC (*.json)|*.json",
+                    FileName = "ClassroomControlCenter-config.json",
+                    AddExtension = true,
+                    DefaultExt = "json"
+                };
+                if (dialog.ShowDialog(FindForm()) == DialogResult.OK)
+                    ConfigService.ExportToFile(dialog.FileName);
+            
+        }
+
+        private void ImportConfiguration()
+        {
+                using var dialog = new OpenFileDialog
+                {
+                    Title = "Импорт конфигурации CCC",
+                    Filter = "Конфигурация CCC (*.json)|*.json|Все файлы (*.*)|*.*",
+                    CheckFileExists = true
+                };
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+
+                AppConfig? imported;
+                try
+                {
+                    imported = ConfigService.ReadConfigFile(dialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Не удалось прочитать файл конфигурации:\n{ex.Message}",
+                        "Импорт", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                if (imported == null)
+                {
+                    MessageBox.Show("Файл не содержит корректную конфигурацию кабинета.",
+                        "Импорт", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                string roomNames = string.Join(", ", imported.Classrooms.Select(c => c.Name));
+                if (MessageBox.Show(
+                    $"В файле найдены настройки: {roomNames}.\n\nЗаменить текущую конфигурацию CCC?",
+                    "Подтверждение импорта", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    return;
+
+                try
+                {
+                    CommitCurrentComputersGrid();
+                    ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
+                    if (!ConfigService.Save()) return;
+
+                    string backupPath = ConfigService.CreateBackup();
+                    ConfigService.ReplaceCurrent(imported);
+                    _onConfigSaved?.Invoke();
+                    _ = OnClassroomChangedAsync();
+                    MessageBox.Show($"Конфигурация импортирована.\nРезервная копия сохранена:\n{backupPath}",
+                        "Импорт завершён", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Импорт не выполнен: {ex.Message}",
+                        "Ошибка импорта", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            
         }
 
         private int GetCurrentComputerCount()
