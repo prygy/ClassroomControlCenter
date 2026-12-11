@@ -32,6 +32,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     private Panel panelActionButtons = null!;
     private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 15000 };
     private bool _statusCheckRunning;
+    private bool _statusCheckRestartRequested;
     private bool _statusReadyForActions;
     private bool _actionRunning;
     private string _loadedClassroomSignature = string.Empty;
@@ -458,6 +459,12 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             UpdateActionButtonsState();
             _statusCheckCts?.Dispose();
             _statusCheckCts = null;
+
+            if (_statusCheckRestartRequested)
+            {
+                _statusCheckRestartRequested = false;
+                if (Visible) _ = RefreshModuleStatusAsync();
+            }
         }
     }
     /// <summary>
@@ -534,8 +541,6 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                 }
 
                 RefreshComputerList();
-                _lastCompleteStatusCheck = DateTime.UtcNow;
-                _statusReadyForActions = true;
                 int confirmed = results.Count(x => x.RequestOk && x.State.HasValue);
                 lblModuleStatus.Text = $"Статус обновлён: {confirmed} из {results.Length} компьютеров подтверждено";
             }
@@ -550,6 +555,12 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             UpdateActionButtonsState();
             _statusCheckCts?.Dispose();
             _statusCheckCts = null;
+
+            if (_statusCheckRestartRequested)
+            {
+                _statusCheckRestartRequested = false;
+                if (Visible) _ = RefreshModuleStatusAsync();
+            }
         }
     }
 
@@ -616,6 +627,8 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
         _loadedClassroomSignature = signature;
         _classroomVersion++;
+        if (_statusCheckRunning)
+            _statusCheckRestartRequested = true;
         _statusCheckCts?.Cancel();
         _lastCompleteStatusCheck = DateTime.MinValue;
         _statusReadyForActions = false;
