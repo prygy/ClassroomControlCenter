@@ -32,6 +32,9 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     private Panel panelActionButtons = null!;
     private readonly System.Windows.Forms.Timer _statusTimer = new() { Interval = 15000 };
     private bool _statusCheckRunning;
+    private bool _statusReadyForActions;
+    private bool _actionRunning;
+    private string _loadedClassroomSignature = string.Empty;
     private CancellationTokenSource? _statusCheckCts;
     private DateTime _lastCompleteStatusCheck = DateTime.MinValue;
     private int _classroomVersion;
@@ -76,8 +79,8 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             }
             else
             {
+                // Проверка продолжается в фоне и завершается даже при переходе на другую вкладку.
                 _statusTimer.Stop();
-                _statusCheckCts?.Cancel();
             }
         };
         Disposed += (_, _) =>
@@ -91,8 +94,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
     protected void SetActionHandler(Func<List<ComputerEntry>, bool, Task<(int Success, int Failed)>> handler)
     {
         _actionHandler = handler;
-        btnPrimary.Enabled = true;
-        btnSecondary.Enabled = true;
+        UpdateActionButtonsState();
         ApplyTheme();
     }
 
@@ -365,6 +367,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         }
 
         _statusCheckRunning = true;
+        UpdateActionButtonsState();
         _statusCheckCts?.Dispose();
         _statusCheckCts = new CancellationTokenSource();
         var checkToken = _statusCheckCts.Token;
@@ -376,12 +379,9 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
         try
         {
-            // Ограничиваем параллелизм: не создаём 15–45 одновременных подключений.
-            using var semaphore = new SemaphoreSlim(4, 4);
-
+            // Все компьютеры проверяются одновременно.
             var checks = computersToCheck.Select(async pc =>
             {
-                await semaphore.WaitAsync(checkToken);
                 try
                 {
                     string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
@@ -415,13 +415,12 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                         return (Computer: pc, RequestOk: false, State: (bool?)null);
                     }
                 }
-                finally { semaphore.Release(); }
             }).ToArray();
 
             var results = await Task.WhenAll(checks);
             checkToken.ThrowIfCancellationRequested();
 
-            if (CanUpdateStatusUi && Visible && classroomVersion == _classroomVersion)
+            if (CanUpdateStatusUi && classroomVersion == _classroomVersion)
             {
                 int blocked = 0, unblocked = 0, unavailable = 0, noData = 0;
                 foreach (var item in results)
@@ -440,6 +439,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
                 RefreshComputerList();
                 _lastCompleteStatusCheck = DateTime.UtcNow;
+                _statusReadyForActions = true;
                 lblModuleStatus.Text = $"Состояние ПК: заблокировано {blocked} · разблокировано {unblocked} · недоступно {unavailable} · нет данных {noData}";
             }
         }
@@ -449,11 +449,13 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         }
         catch (Exception ex)
         {
+            _statusReadyForActions = false;
             if (CanUpdateStatusUi) lblModuleStatus.Text = $"Статус: ошибка проверки — {ex.Message}";
         }
         finally
         {
             _statusCheckRunning = false;
+            UpdateActionButtonsState();
             _statusCheckCts?.Dispose();
             _statusCheckCts = null;
         }
@@ -484,10 +486,8 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         try
         {
             await Task.Delay(500, token); // Даём агенту применить команду до чтения состояния.
-            using var semaphore = new SemaphoreSlim(4, 4);
             var checks = computers.Select(async pc =>
             {
-                await semaphore.WaitAsync(token);
                 try
                 {
                     string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
@@ -518,16 +518,12 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                 {
                     return (Computer: pc, RequestOk: false, State: (bool?)null);
                 }
-                finally
-                {
-                    semaphore.Release();
-                }
             }).ToArray();
 
             var results = await Task.WhenAll(checks);
             token.ThrowIfCancellationRequested();
 
-            if (CanUpdateStatusUi && Visible && classroomVersion == _classroomVersion)
+            if (CanUpdateStatusUi && classroomVersion == _classroomVersion)
             {
                 foreach (var item in results)
                 {
@@ -538,6 +534,8 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                 }
 
                 RefreshComputerList();
+                _lastCompleteStatusCheck = DateTime.UtcNow;
+                _statusReadyForActions = true;
                 int confirmed = results.Count(x => x.RequestOk && x.State.HasValue);
                 lblModuleStatus.Text = $"Статус обновлён: {confirmed} из {results.Length} компьютеров подтверждено";
             }
@@ -549,6 +547,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         finally
         {
             _statusCheckRunning = false;
+            UpdateActionButtonsState();
             _statusCheckCts?.Dispose();
             _statusCheckCts = null;
         }
@@ -604,13 +603,25 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
 
     public virtual Task OnClassroomChangedAsync()
     {
+        var classroom = ConfigService.GetSelectedClassroom();
+        string signature = $"{ConfigService.Current.SelectedClassroomIndex}|" +
+            string.Join("|", classroom?.Computers.Select(GetComputerKey) ?? Enumerable.Empty<string>());
+
+        // Повторное открытие той же вкладки не прерывает уже идущую проверку.
+        if (string.Equals(signature, _loadedClassroomSignature, StringComparison.OrdinalIgnoreCase))
+        {
+            if (Visible) _ = RefreshModuleStatusAsync();
+            return Task.CompletedTask;
+        }
+
+        _loadedClassroomSignature = signature;
         _classroomVersion++;
         _statusCheckCts?.Cancel();
         _lastCompleteStatusCheck = DateTime.MinValue;
+        _statusReadyForActions = false;
         _allComputers.Clear();
         _selectedKeys.Clear();
         _computerStatuses.Clear();
-        var classroom = ConfigService.GetSelectedClassroom();
         if (classroom != null)
         {
             _allComputers.AddRange(classroom.Computers);
@@ -619,6 +630,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         }
         RefreshComputerList();
         lblModuleStatus.Text = _allComputers.Count == 0 ? "Статус: в кабинете нет компьютеров" : "Статус: ожидание проверки";
+        UpdateActionButtonsState();
         if (Visible) _ = RefreshModuleStatusAsync();
         return Task.CompletedTask;
     }
@@ -663,8 +675,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         lblComputerCount.ForeColor = ThemeManager.AccentBlue;
         lblProgress.ForeColor = ThemeManager.TextPrimary;
         lblModuleStatus.ForeColor = ThemeManager.AccentBlue;
-        btnPrimary.Enabled = _actionHandler != null && btnPrimary.Enabled;
-        btnSecondary.Enabled = _actionHandler != null && btnSecondary.Enabled;
+        UpdateActionButtonsState();
         cardComputers.Invalidate();
         cardActions.Invalidate();
     }
@@ -716,12 +727,34 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         lblProgress.Text = message;
     }
 
+    private void UpdateActionButtonsState()
+    {
+        if (btnPrimary == null || btnSecondary == null || IsDisposed) return;
+
+        bool hasHandler = _actionHandler != null;
+        bool statusFresh = string.IsNullOrEmpty(StatusPropertyName) ||
+            (_statusReadyForActions &&
+             DateTime.UtcNow - _lastCompleteStatusCheck < TimeSpan.FromMinutes(1));
+
+        bool enabled = hasHandler && statusFresh && !_statusCheckRunning && !_actionRunning;
+        btnPrimary.Enabled = enabled;
+        btnSecondary.Enabled = enabled;
+    }
+
     private async Task RunActionAsync(bool primaryAction)
     {
         if (_actionHandler == null)
         {
             AppendLog("Операция не запущена: исполнитель для этого модуля ещё не подключён.", ThemeManager.AccentAmber);
             lblProgress.Text = "Исполнитель не подключён";
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(StatusPropertyName) &&
+            (!_statusReadyForActions || DateTime.UtcNow - _lastCompleteStatusCheck >= TimeSpan.FromMinutes(1)))
+        {
+            lblModuleStatus.Text = "Сначала дождитесь завершения проверки компьютеров.";
+            _ = RefreshModuleStatusAsync();
             return;
         }
 
@@ -732,8 +765,8 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             return;
         }
 
-        btnPrimary.Enabled = false;
-        btnSecondary.Enabled = false;
+        _actionRunning = true;
+        UpdateActionButtonsState();
         txtLog.Clear();
         progressBar.Value = 0;
         progressBar.Maximum = selected.Count;
@@ -760,8 +793,8 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         }
         finally
         {
-            btnPrimary.Enabled = true;
-            btnSecondary.Enabled = true;
+            _actionRunning = false;
+            UpdateActionButtonsState();
         }
     }
 
