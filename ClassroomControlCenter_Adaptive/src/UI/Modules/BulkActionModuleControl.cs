@@ -413,7 +413,6 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                     {
                         return (Computer: pc, RequestOk: false, State: (bool?)null);
                     }
-                }
             }).ToArray();
 
             var results = await Task.WhenAll(checks);
