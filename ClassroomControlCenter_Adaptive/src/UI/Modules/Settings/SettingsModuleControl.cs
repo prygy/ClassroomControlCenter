@@ -26,9 +26,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
 
 
         private Button btnSaveAll;
-        private Button btnWizard;
-        private Button btnExport;
-        private Button btnImport;
         private Button btnMore;
         private bool isLoadingRoom = false;
 
@@ -93,18 +90,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 _onConfigSaved?.Invoke();
                 MessageBox.Show("Настройки и списки ПК сохранены!", "Сохранено", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
-            btnWizard = ThemeManager.CreateActionButton("Мастер", Point.Empty, new Size(64, 34));
-            btnWizard.Margin = new Padding(0, 0, 3, 0);
-            btnWizard.Click += (_, _) => RunSetupWizard();
-
-            btnExport = ThemeManager.CreateActionButton("Экспорт", Point.Empty, new Size(84, 34));
-            btnExport.Margin = new Padding(0, 0, 3, 0);
-            btnExport.Click += (_, _) => ExportConfiguration();
-
-            btnImport = ThemeManager.CreateActionButton("Импорт", Point.Empty, new Size(78, 34));
-            btnImport.Margin = Padding.Empty;
-            btnImport.Click += (_, _) => ImportConfiguration();
-
             pnlSaveWrap.Controls.Add(btnSaveAll);
 
             btnMore = ThemeManager.CreateActionButton("Дополнительные настройки ▾", Point.Empty, new Size(190, 34));
@@ -347,9 +332,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
             dgvRoomComputers.DefaultCellStyle.SelectionForeColor = ThemeManager.AccentBlue;
 
             ThemeManager.StyleButton(btnSaveAll, ThemeManager.AccentBlue, Color.White);
-            ThemeManager.StyleButton(btnWizard, ThemeManager.SelectBg, ThemeManager.AccentBlue);
-            ThemeManager.StyleButton(btnExport, ThemeManager.SelectBg, ThemeManager.AccentBlue);
-            ThemeManager.StyleButton(btnImport, ThemeManager.SelectBg, ThemeManager.AccentBlue);
             btnSaveAll.Text = "Сохранить";
             btnSaveAll.UseVisualStyleBackColor = false;
             btnSaveAll.BackColor = ThemeManager.AccentBlue;
