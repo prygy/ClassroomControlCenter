@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "version": "1.0.1.1",
-  "downloadUrl": "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-ccc-v1.0.1.1/ClassroomControlCenter.zip",
-  "sha256": "8c9183ecb0bd486b8659b4a9b9f04204cf82f054dbe6ce8b0bd809d0be2f0838"
+  "version": "1.0.1.2",
+  "downloadUrl": "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-ccc-v1.0.1.2/ClassroomControlCenter.zip",
+  "sha256": "0fe69185179fc682a86c169bd4b0a85720cda52f761a5144e0914bc63adda1e8"
 }
