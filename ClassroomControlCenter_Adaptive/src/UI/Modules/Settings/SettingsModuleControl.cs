@@ -368,6 +368,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 int index = dgvRoomComputers.CurrentRow.Index;
                 dgvRoomComputers.Rows.RemoveAt(index);
                 RenumberComputerRows();
+                _onConfigSaved?.Invoke();
             };
             pnlCompBottom.Controls.Add(btnRemovePc);
 
