@@ -383,11 +383,9 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
             // Все компьютеры проверяются одновременно.
             var checks = computersToCheck.Select(async pc =>
             {
+                string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
                 try
                 {
-                    string target = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
-                    try
-                    {
                         var result = await AgentHttpClient.SendCommandDetailedAsync(
                             target, "Agent.GetStatus", ct: checkToken, timeoutMs: 3000);
 
