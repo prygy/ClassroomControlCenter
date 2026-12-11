@@ -43,6 +43,7 @@ public partial class Form1 : Form
     public Form1()
     {
         Text = "Classroom Control Center";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(960, 640);
         Size = new Size(1360, 850);
@@ -581,6 +582,15 @@ public partial class Form1 : Form
         lblLogo.Location = new Point(x, 10);
     }
 
+    private void RefreshSettingsHeader()
+    {
+        PopulateClassrooms();
+        if (activeModuleKey == "settings" &&
+            modules.TryGetValue("settings", out var settings) &&
+            settings is IAdminModule module)
+            lblPageSubtitle.Text = module.ModuleSubtitle;
+    }
+
     private void PopulateClassrooms()
     {
         isUpdatingClassroom = true;
@@ -612,7 +622,7 @@ public partial class Form1 : Form
         modules["server_folders"] = new ServerFoldersModuleControl();
         modules["scheduler"] = new DownloadScriptModuleControl();
         modules["experimental"] = new ExperimentalModuleControl();
-        modules["settings"] = new SettingsModuleControl(PopulateClassrooms);
+        modules["settings"] = new SettingsModuleControl(RefreshSettingsHeader);
 
         foreach (var control in modules.Values)
             control.Dock = DockStyle.Fill;
