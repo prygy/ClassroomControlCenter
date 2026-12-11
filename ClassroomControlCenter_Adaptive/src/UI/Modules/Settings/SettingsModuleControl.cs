@@ -255,9 +255,6 @@ public class SettingsModuleControl : UserControl, IAdminModule
                 int index = dgvRoomComputers.CurrentRow.Index;
                 dgvRoomComputers.Rows.RemoveAt(index);
                 RenumberComputerRows();
-                CommitCurrentComputersGrid();
-                ConfigService.Save();
-                _onConfigSaved?.Invoke();
             };
             pnlCompBottom.Controls.Add(btnRemovePc);
 
@@ -296,7 +293,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
         {
             try
             {
-                CommitCurrentComputersGrid();
+                // Не переносим черновые изменения таблицы в конфигурацию при закрытии.
                 if (txtServerRoot != null && !string.IsNullOrWhiteSpace(txtServerRoot.Text))
                     ConfigService.Current.ServerRootPath = txtServerRoot.Text.Trim();
                 if (ConfigService.GetSelectedClassroom() is ClassroomConfig currentRoom)
@@ -589,9 +586,7 @@ public class SettingsModuleControl : UserControl, IAdminModule
             dgvRoomComputers.ClearSelection();
             dgvRoomComputers.Rows[rowIndex].Selected = true;
             RenumberComputerRows();
-            CommitCurrentComputersGrid();
-            ConfigService.Save();
-            _onConfigSaved?.Invoke();
+            // Изменение остаётся в таблице до явного нажатия «Сохранить».
         }
 
         private void RenumberComputerRows()
