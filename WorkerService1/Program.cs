@@ -4,6 +4,13 @@ using ClassroomAgent;
 using ClassroomAgent.Commands;
 using ClassroomAgent.Logging;
 using ClassroomAgent.Modules;
+using ClassroomAgent.Security;
+if (args.Length == 1 && args[0].Equals("--provision-secure-key", StringComparison.OrdinalIgnoreCase))
+{
+    Environment.ExitCode = SecureCommandSecurity.TryProvisionFromConsole() ? 0 : 1;
+    return;
+}
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddHostedService<HttpCommandServer>();
 builder.Services.AddSingleton<AppLockerModule>();
