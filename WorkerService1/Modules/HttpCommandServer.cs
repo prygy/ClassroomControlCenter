@@ -162,7 +162,14 @@ public sealed class HttpCommandServer : BackgroundService
             return new(false, "Слишком большой запрос.");
 
         using var buffer = new MemoryStream();
-        await request.InputStream.CopyToAsync(buffer);
+        byte[] chunk = new byte[4096];
+        int read;
+        while ((read = await request.InputStream.ReadAsync(chunk)) > 0)
+        {
+            if (buffer.Length + read > 16 * 1024)
+                return new(false, "Слишком большой запрос.");
+            buffer.Write(chunk, 0, read);
+        }
         byte[] body = buffer.ToArray();
 
         if (!SecureCommandSecurity.Verify(
