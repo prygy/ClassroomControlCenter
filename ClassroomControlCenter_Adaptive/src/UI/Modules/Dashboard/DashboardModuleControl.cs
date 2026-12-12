@@ -76,8 +76,12 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
             string changedKey = !string.IsNullOrWhiteSpace(computer.IpAddress) ? computer.IpAddress : computer.HostName;
             if (!string.Equals(key, changedKey, StringComparison.OrdinalIgnoreCase)) continue;
 
-            row.Cells["colAgent"].Value = online ? "Агент доступен" : "Агент недоступен";
-            row.Cells["colAgent"].Style.ForeColor = online ? ThemeManager.AccentGreen : ThemeManager.AccentRed;
+            if (!online || (Convert.ToString(row.Cells["colAgent"].Value) ?? "")
+                .Contains("недоступен", StringComparison.OrdinalIgnoreCase))
+            {
+                row.Cells["colAgent"].Value = online ? "Агент доступен" : "Агент недоступен";
+                row.Cells["colAgent"].Style.ForeColor = online ? ThemeManager.AccentGreen : ThemeManager.AccentRed;
+            }
             UpdateSelectedComputer();
             break;
         }
