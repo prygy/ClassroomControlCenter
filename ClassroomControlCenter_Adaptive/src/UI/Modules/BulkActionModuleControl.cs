@@ -370,7 +370,20 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         if (_allComputers.Any(pc => string.Equals(GetComputerKey(pc),
             GetComputerKey(computer), StringComparison.OrdinalIgnoreCase)))
         {
-            RefreshComputerList();
+            if (ShowComputerStatusColumn && gridComputers.Columns.Contains("Status"))
+            {
+                foreach (DataGridViewRow row in gridComputers.Rows)
+                {
+                    if (row.Tag is not ComputerEntry pc ||
+                        !string.Equals(GetComputerKey(pc), GetComputerKey(computer), StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    row.Cells["Status"].Value = !online
+                        ? "НЕДОСТУПЕН"
+                        : (_computerStatuses.TryGetValue(GetComputerKey(pc), out var status) ? status : "ПРОВЕРКА…");
+                    break;
+                }
+            }
             UpdateActionButtonsState();
         }
     }
