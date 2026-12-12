@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -37,6 +38,18 @@ public static class SecureCommandSecurity
             string? directory = Path.GetDirectoryName(KeyPath);
             if (directory is null) return false;
             Directory.CreateDirectory(directory);
+            using (var acl = Process.Start(new ProcessStartInfo
+            {
+                FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "icacls.exe"),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                ArgumentList = { directory, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F" }
+            }))
+            {
+                if (acl is null) throw new InvalidOperationException("Не удалось запустить настройку ACL.");
+                acl.WaitForExit();
+                if (acl.ExitCode != 0) throw new InvalidOperationException("Не удалось ограничить доступ к каталогу ключа.");
+            }
             File.WriteAllBytes(KeyPath, protectedKey);
             lock (KeyLock)
             {
