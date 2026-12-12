@@ -62,6 +62,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         PrimaryActionText = primaryActionText;
         SecondaryActionText = secondaryActionText;
         BuildInterface(actionTitle, actionHint);
+        ComputerAvailabilityService.AvailabilityChanged += HandleAvailabilityChanged;
         _statusTimer.Tick += async (_, _) =>
         {
             if (Visible && !string.IsNullOrEmpty(StatusPropertyName))
@@ -87,6 +88,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         Disposed += (_, _) =>
         {
             _statusTimer.Stop();
+            ComputerAvailabilityService.AvailabilityChanged -= HandleAvailabilityChanged;
             _statusCheckCts?.Cancel();
             _statusCheckCts?.Dispose();
         };
@@ -356,6 +358,23 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         gridComputers != null && !gridComputers.IsDisposed &&
         lblModuleStatus != null && !lblModuleStatus.IsDisposed;
 
+    private void HandleAvailabilityChanged(ComputerEntry computer, bool online)
+    {
+        if (IsDisposed || Disposing || !IsHandleCreated) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke((Action)(() => HandleAvailabilityChanged(computer, online))); } catch { }
+            return;
+        }
+
+        if (_allComputers.Any(pc => string.Equals(GetComputerKey(pc),
+            GetComputerKey(computer), StringComparison.OrdinalIgnoreCase)))
+        {
+            RefreshComputerList();
+            UpdateActionButtonsState();
+        }
+    }
+
     private async Task RefreshModuleStatusAsync()
     {
         if (_statusCheckRunning || !CanUpdateStatusUi || !Visible ||
@@ -428,6 +447,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                         item.State == false ? "РАЗБЛОКИРОВАН" : "НЕТ ДАННЫХ";
 
                     _computerStatuses[GetComputerKey(item.Computer)] = statusText;
+                    ComputerAvailabilityService.SetStatus(item.Computer, item.RequestOk, item.RequestOk ? "Агент отвечает" : "Агент недоступен");
 
                     if (item.State == true) blocked++;
                     else if (item.State == false) unblocked++;
@@ -535,6 +555,7 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
                         item.State == true ? "ЗАБЛОКИРОВАН" :
                         item.State == false ? "РАЗБЛОКИРОВАН" : "НЕТ ДАННЫХ";
                     _computerStatuses[GetComputerKey(item.Computer)] = status;
+                    ComputerAvailabilityService.SetStatus(item.Computer, item.RequestOk, item.RequestOk ? "Агент отвечает" : "Агент недоступен");
                 }
 
                 RefreshComputerList();
@@ -583,7 +604,9 @@ public abstract class BulkActionModuleControl : UserControl, IAdminModule
         foreach (var pc in _allComputers)
         {
             string key = GetComputerKey(pc);
-            string status = _computerStatuses.TryGetValue(key, out var currentStatus) ? currentStatus : "ПРОВЕРКА…";
+            string status = ComputerAvailabilityService.TryGetStatus(pc, out bool online) && !online
+                ? "НЕДОСТУПЕН"
+                : (_computerStatuses.TryGetValue(key, out var currentStatus) ? currentStatus : "ПРОВЕРКА…");
             int index = ShowComputerStatusColumn
                 ? gridComputers.Rows.Add(pc.DisplayName, status)
                 : gridComputers.Rows.Add(pc.DisplayName);
