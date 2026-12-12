@@ -1,7 +1,7 @@
 {
   "enabled": true,
-  "version": "1.0.9.12",
-  "downloadUrl": "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-agent-v1.0.9.12/ClassroomAgent-Setup.exe",
-  "sha256": "c895245a93166bb06c1d2db8d393ff4f6dc66f8d6d8ee1d802dfbb6bb4a7219e",
-  "releaseNotes": "ClassroomAgent 1.0.9.12: исправлено получение актуального манифеста обновлений без устаревшего кэша."
+  "version": "1.0.9.13",
+  "downloadUrl": "https://github.com/prygy/ClassroomControlCenter/releases/download/classroom-agent-v1.0.9.13/ClassroomAgent-Setup.exe",
+  "sha256": "b3ef6cef03027a0216bbcb2767c4d7f173815259e518fb150d95d9423086cc7f",
+  "releaseNotes": "ClassroomAgent 1.0.9.13: добавлен отдельный HMAC-SHA256 защищённый канал CCC с проверкой timestamp и nonce; старые HTTP-маршруты сохранены."
 }
