@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using ClassroomAgent.Commands;
+using ClassroomAgent.Security;
 
 namespace ClassroomAgent.Modules;
 
@@ -89,7 +90,7 @@ public sealed class HttpCommandServer : BackgroundService
         {
             response.Headers.Add("Access-Control-Allow-Origin", "*");
             response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-            response.Headers.Add("Access-Control-Allow-Headers", "Content-Type");
+            response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, X-CCC-Timestamp, X-CCC-Nonce, X-CCC-Signature");
 
             if (request.HttpMethod == "OPTIONS")
             {
@@ -101,7 +102,12 @@ public sealed class HttpCommandServer : BackgroundService
             string path = request.Url?.AbsolutePath.TrimEnd('/') ?? "";
             CommandResult result;
 
-            if (path.Equals("/command", StringComparison.OrdinalIgnoreCase) ||
+            if (path.Equals("/secure-command", StringComparison.OrdinalIgnoreCase))
+            {
+                result = await ExecuteSecureCommandAsync(request);
+                if (!result.Success) response.StatusCode = 401;
+            }
+            else if (path.Equals("/command", StringComparison.OrdinalIgnoreCase) ||
                 path.Equals("/run", StringComparison.OrdinalIgnoreCase))
             {
                 result = await ExecuteCommandAsync(request);
@@ -144,6 +150,68 @@ public sealed class HttpCommandServer : BackgroundService
         finally
         {
             try { response.Close(); } catch { }
+        }
+    }
+
+    private async Task<CommandResult> ExecuteSecureCommandAsync(HttpListenerRequest request)
+    {
+        if (!request.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase))
+            return new(false, "Требуется POST.");
+
+        if (request.ContentLength64 > 16 * 1024)
+            return new(false, "Слишком большой запрос.");
+
+        using var buffer = new MemoryStream();
+        await request.InputStream.CopyToAsync(buffer);
+        byte[] body = buffer.ToArray();
+
+        if (!SecureCommandSecurity.Verify(
+            request.Headers["X-CCC-Timestamp"],
+            request.Headers["X-CCC-Nonce"],
+            request.Headers["X-CCC-Signature"],
+            body))
+        {
+            _logger.LogWarning("Отклонён запрос к защищённому каналу: неверная подпись, время или повтор nonce.");
+            return new(false, "Запрос не прошёл проверку подлинности.");
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("name", out var nameElement) ||
+                nameElement.ValueKind != JsonValueKind.String)
+                return new(false, "Некорректный формат команды.");
+
+            string name = nameElement.GetString() ?? "";
+            string[] allowed =
+            [
+                "Agent.GetStatus",
+                "Personalization.Block",
+                "Personalization.Unblock",
+                "AppLocker.Block",
+                "AppLocker.Unblock",
+                "Experimental.CloseWindows"
+            ];
+
+            if (!allowed.Contains(name, StringComparer.Ordinal))
+                return new(false, "Команда не разрешена для защищённого канала.");
+
+            var parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (root.TryGetProperty("parameters", out var parametersElement))
+            {
+                if (parametersElement.ValueKind != JsonValueKind.Object ||
+                    parametersElement.EnumerateObject().Any())
+                    return new(false, "Защищённый канал не принимает параметры для этой команды.");
+            }
+
+            _logger.LogInformation("Принята аутентифицированная команда {Command}", name);
+            return await _dispatcher.DispatchAsync(name, parameters, CancellationToken.None);
+        }
+        catch (JsonException)
+        {
+            return new(false, "Некорректный JSON.");
         }
     }
 
