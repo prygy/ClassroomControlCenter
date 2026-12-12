@@ -39,6 +39,8 @@ public partial class Form1 : Form
     private string activeModuleKey = "dashboard";
     private bool isUpdatingClassroom;
     private bool sidebarCollapsed;
+    private readonly System.Windows.Forms.Timer availabilityTimer = new() { Interval = 15000 };
+    private bool availabilityRefreshRunning;
 
     public Form1()
     {
@@ -56,10 +58,17 @@ public partial class Form1 : Form
         RegisterModules();
         SwitchModule("dashboard");
         ApplyGlobalTheme();
-        Shown += async (_, _) => await CheckForCccUpdatesAsync(showNoUpdate: false);
+        availabilityTimer.Tick += async (_, _) => await RefreshSharedAvailabilityAsync();
+        Shown += async (_, _) =>
+        {
+            await RefreshSharedAvailabilityAsync();
+            availabilityTimer.Start();
+            await CheckForCccUpdatesAsync(showNoUpdate: false);
+        };
 
         FormClosing += (_, _) =>
         {
+            availabilityTimer.Stop();
             if (modules.TryGetValue("settings", out var settingsControl) &&
                 settingsControl is SettingsModuleControl settings)
                 settings.PersistSettingsOnExit();
@@ -422,6 +431,7 @@ public partial class Form1 : Form
                 lblPageSubtitle.Text = module.ModuleSubtitle;
                 await module.OnClassroomChangedAsync();
             }
+            await RefreshSharedAvailabilityAsync();
         };
 
         btnGlobalTheme = new Button
@@ -648,6 +658,23 @@ public partial class Form1 : Form
         }
 
         UpdateSidebarHighlight();
+    }
+
+    private async Task RefreshSharedAvailabilityAsync()
+    {
+        if (availabilityRefreshRunning || IsDisposed || Disposing) return;
+        var classroom = ConfigService.GetSelectedClassroom();
+        if (classroom == null || classroom.Computers.Count == 0) return;
+
+        availabilityRefreshRunning = true;
+        try
+        {
+            await ComputerAvailabilityService.RefreshAsync(classroom.Computers);
+        }
+        finally
+        {
+            availabilityRefreshRunning = false;
+        }
     }
 
     private void UpdateSidebarHighlight()
