@@ -56,6 +56,31 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
         Padding = new Padding(20);
         BuildLayout();
         ApplyTheme();
+        ComputerAvailabilityService.AvailabilityChanged += HandleAvailabilityChanged;
+        Disposed += (_, _) => ComputerAvailabilityService.AvailabilityChanged -= HandleAvailabilityChanged;
+    }
+
+    private void HandleAvailabilityChanged(ComputerEntry computer, bool online)
+    {
+        if (IsDisposed || Disposing || !IsHandleCreated) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke((Action)(() => HandleAvailabilityChanged(computer, online))); } catch { }
+            return;
+        }
+
+        foreach (DataGridViewRow row in grid.Rows)
+        {
+            if (row.Tag is not ComputerEntry pc) continue;
+            string key = !string.IsNullOrWhiteSpace(pc.IpAddress) ? pc.IpAddress : pc.HostName;
+            string changedKey = !string.IsNullOrWhiteSpace(computer.IpAddress) ? computer.IpAddress : computer.HostName;
+            if (!string.Equals(key, changedKey, StringComparison.OrdinalIgnoreCase)) continue;
+
+            row.Cells["colAgent"].Value = online ? "Агент доступен" : "Агент недоступен";
+            row.Cells["colAgent"].Style.ForeColor = online ? ThemeManager.AccentGreen : ThemeManager.AccentRed;
+            UpdateSelectedComputer();
+            break;
+        }
     }
 
     private TableLayoutPanel? toolsPanelRef;
@@ -508,6 +533,8 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
                 var pingResult = await PingHostAsync(pc.HostName, pc.IpAddress);
                 var agentTimer = System.Diagnostics.Stopwatch.StartNew();
                 var agentResult = await AgentHttpClient.GetVersionAsync(target, AgentHttpClient.DefaultPort, 1800);
+                ComputerAvailabilityService.SetStatus(pc, agentResult.Ok,
+                    agentResult.Ok ? "Агент отвечает" : agentResult.Message);
                 agentTimer.Stop();
                 long agentResponseMs = agentResult.Ok ? agentTimer.ElapsedMilliseconds : 0;
                 bool isOnline = pingResult.online || agentResult.Ok;
@@ -765,7 +792,7 @@ public sealed class DashboardModuleControl : UserControl, IAdminModule
 
         try
         {
-            var result = await AgentHttpClient.SendCommandAsync(target, commandName);
+            var result = await ComputerAvailabilityService.SendCommandIfOnlineAsync(pc, commandName);
 
             if (result.Ok)
             {
