@@ -105,7 +105,6 @@ public sealed class HttpCommandServer : BackgroundService
             if (path.Equals("/secure-command", StringComparison.OrdinalIgnoreCase))
             {
                 result = await ExecuteSecureCommandAsync(request);
-                if (!result.Success) response.StatusCode = 401;
             }
             else if (path.Equals("/command", StringComparison.OrdinalIgnoreCase) ||
                 path.Equals("/run", StringComparison.OrdinalIgnoreCase))
@@ -164,7 +163,7 @@ public sealed class HttpCommandServer : BackgroundService
         using var buffer = new MemoryStream();
         byte[] chunk = new byte[4096];
         int read;
-        while ((read = await request.InputStream.ReadAsync(chunk)) > 0)
+        while ((read = await request.InputStream.ReadAsync(chunk.AsMemory())) > 0)
         {
             if (buffer.Length + read > 16 * 1024)
                 return new(false, "Слишком большой запрос.");
