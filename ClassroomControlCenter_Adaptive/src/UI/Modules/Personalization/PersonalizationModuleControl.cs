@@ -38,7 +38,7 @@ public sealed class PersonalizationModuleControl : BulkActionModuleControl
 
             try
             {
-                var (ok, message) = await AgentHttpClient.SendCommandAsync(target, command);
+                var (ok, message) = await ComputerAvailabilityService.SendCommandIfOnlineAsync(pc, command);
 
                 if (ok)
                 {
@@ -49,7 +49,7 @@ public sealed class PersonalizationModuleControl : BulkActionModuleControl
                 else
                 {
                     Interlocked.Increment(ref failCount);
-                    AppendLog($"ОШИБКА · {pc.DisplayName} ({target}): {message}",
+                    AppendLog($"{(message.Contains("Команда не отправлена", StringComparison.OrdinalIgnoreCase) ? "ПРОПУСК" : "ОШИБКА")} · {pc.DisplayName} ({target}): {message}",
                         ThemeManager.AccentRed);
                 }
             }
