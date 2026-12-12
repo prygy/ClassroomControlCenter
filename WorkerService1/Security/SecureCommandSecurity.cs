@@ -85,7 +85,8 @@ public static class SecureCommandSecurity
             return false;
 
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (Math.Abs(now - timestamp) > (long)AllowedClockSkew.TotalSeconds)
+        long skew = (long)AllowedClockSkew.TotalSeconds;
+        if (timestamp < now - skew || timestamp > now + skew)
             return false;
 
         byte[]? key = GetKey();
