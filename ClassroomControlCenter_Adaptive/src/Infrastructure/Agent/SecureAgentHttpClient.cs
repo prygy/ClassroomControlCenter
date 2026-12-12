@@ -32,14 +32,21 @@ public static class SecureAgentHttpClient
         {
             if (_key is null)
             {
-                try
+                if (File.Exists(KeyPath))
                 {
-                    if (File.Exists(KeyPath))
+                    try
+                    {
                         _key = ProtectedData.Unprotect(File.ReadAllBytes(KeyPath), null, DataProtectionScope.CurrentUser);
-                }
-                catch { _key = null; }
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new InvalidOperationException("Не удалось расшифровать сохранённый ключ CCC. Он не будет автоматически заменён.", ex);
+                    }
 
-                if (_key is null || _key.Length < 32)
+                    if (_key.Length < 32)
+                        throw new InvalidOperationException("Сохранённый ключ CCC имеет недопустимую длину.");
+                }
+                else
                 {
                     _key = RandomNumberGenerator.GetBytes(32);
                     byte[] protectedKey = ProtectedData.Protect(_key, null, DataProtectionScope.CurrentUser);
