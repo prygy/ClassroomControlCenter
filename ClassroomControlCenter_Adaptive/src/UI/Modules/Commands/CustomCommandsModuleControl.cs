@@ -14,6 +14,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
     private readonly Button _save = new();
     private readonly Button _delete = new();
     private readonly Button _new = new();
+    private readonly Button _secureKey = new();
     private bool _loading;
 
     public string ModuleTitle => "Команды";
@@ -44,7 +45,30 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
         _new.Dock = DockStyle.Bottom;
         _new.Height = 36;
         _new.Click += (_, _) => CreateNew();
+        _secureKey.Text = "Ключ защищённого доступа";
+        _secureKey.Dock = DockStyle.Bottom;
+        _secureKey.Height = 36;
+        _secureKey.Click += (_, _) =>
+        {
+            try
+            {
+                string secret = SecureAgentHttpClient.GetOrCreateSharedSecret();
+                Clipboard.SetText(secret);
+                MessageBox.Show(this,
+                    "Общий ключ создан (или загружен) и скопирован в буфер обмена.\n\n" +
+                    "На каждом компьютере с агентом запустите ClassroomAgent.exe от имени администратора " +
+                    "с параметром --provision-secure-key и вставьте этот ключ в консоль.\n\n" +
+                    "Ключ хранится в CCC отдельно от config.json и защищён DPAPI.",
+                    "Защищённый доступ", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Не удалось подготовить ключ: " + ex.Message,
+                    "Защищённый доступ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        };
         left.Controls.Add(_commands);
+        left.Controls.Add(_secureKey);
         left.Controls.Add(_new);
 
         var editor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 8, Padding = new Padding(12), BackColor = ThemeManager.BgCard };
@@ -207,7 +231,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
             box.BackColor = ThemeManager.BgInput;
             box.ForeColor = ThemeManager.TextPrimary;
         }
-        foreach (var button in new[] { _new, _save, _delete })
+        foreach (var button in new[] { _new, _secureKey, _save, _delete })
         {
             button.FlatStyle = FlatStyle.Flat;
             button.BackColor = button == _save ? ThemeManager.AccentBlue : ThemeManager.BgCard;
