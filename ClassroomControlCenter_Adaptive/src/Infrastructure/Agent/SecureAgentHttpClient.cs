@@ -66,7 +66,7 @@ public static class SecureAgentHttpClient
     }
 
     public static async Task<(bool Ok, string Message, PowerShellResult? Data)> ExecutePowerShellAsync(
-        string ipOrHost, string script, int timeoutSeconds, int port = AgentHttpClient.DefaultPort,
+        string ipOrHost, string script, int timeoutSeconds, string runAs = "InteractiveUser", int port = AgentHttpClient.DefaultPort,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(script))
@@ -78,7 +78,8 @@ public static class SecureAgentHttpClient
         {
             name = "PowerShell.Execute",
             script,
-            timeoutSeconds
+            timeoutSeconds,
+            runAs
         });
         return await SendSignedJsonAsync(ipOrHost, "PowerShell.Execute", body, port,
             TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 1, 300) + 20), ct);

@@ -11,6 +11,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
     private readonly TextBox _description = new();
     private readonly TextBox _script = new();
     private readonly NumericUpDown _timeout = new();
+    private readonly ComboBox _runAs = new();
     private readonly Button _save = new();
     private readonly Button _delete = new();
     private readonly Button _new = new();
@@ -23,7 +24,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
     private bool _running;
 
     public string ModuleTitle => "Команды";
-    public string ModuleSubtitle => "Готовые и пользовательские сценарии · запуск от LocalSystem";
+    public string ModuleSubtitle => "Готовые и пользовательские PowerShell-сценарии";
 
     public CustomCommandsModuleControl()
     {
@@ -116,6 +117,12 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
         _timeout.Value = 60;
         _timeout.Width = 80;
         timeoutRow.Controls.Add(_timeout);
+        timeoutRow.Controls.Add(new Label { Text = "Выполнять от:", AutoSize = true, Padding = new Padding(12, 8, 6, 0) });
+        _runAs.DropDownStyle = ComboBoxStyle.DropDownList;
+        _runAs.Width = 170;
+        _runAs.Items.AddRange(new object[] { "Пользователь Windows", "LocalSystem" });
+        _runAs.SelectedIndex = 0;
+        timeoutRow.Controls.Add(_runAs);
         editor.Controls.Add(timeoutRow, 0, 6);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
@@ -235,6 +242,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
         item.Description = _description.Text.Trim();
         item.Script = _script.Text;
         item.TimeoutSeconds = (int)_timeout.Value;
+        item.RunAs = _runAs.SelectedIndex == 1 ? "LocalSystem" : "InteractiveUser";
         if (string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(item.Script))
         {
             MessageBox.Show(this, "Укажите название и PowerShell-код сценария.", "Команды", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -249,15 +257,16 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
             return;
         }
 
+        string executionMode = item.RunAs == "LocalSystem" ? "LocalSystem (полные системные права)" : "пользователя Windows в активном сеансе";
         if (MessageBox.Show(this,
-            $"Запустить сценарий «{item.Name}» на {targets.Count} ПК от имени LocalSystem?\n\n" +
-            "Скрипт получит системные права на каждом выбранном компьютере. Выполняйте только доверенный код.",
+            $"Запустить сценарий «{item.Name}» на {targets.Count} ПК от имени {executionMode}?\n\n" +
+            "Выполняйте только доверенный код. Режим пользователя использует его текущий токен Windows и не обходит UAC.",
             "Подтверждение запуска", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
 
         _running = true;
         _run.Enabled = false;
-        AppendLog($"Запуск «{item.Name}» на {targets.Count} ПК от LocalSystem.");
+        AppendLog($"Запуск «{item.Name}» на {targets.Count} ПК от {(item.RunAs == "LocalSystem" ? "LocalSystem" : "пользователя Windows")}.");
         int succeeded = 0, failed = 0, completed = 0;
         try
         {
@@ -273,7 +282,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
                         return;
                     }
 
-                    var result = await SecureAgentHttpClient.ExecutePowerShellAsync(address, item.Script, item.TimeoutSeconds);
+                    var result = await SecureAgentHttpClient.ExecutePowerShellAsync(address, item.Script, item.TimeoutSeconds, item.RunAs);
                     if (result.Ok) Interlocked.Increment(ref succeeded);
                     else Interlocked.Increment(ref failed);
                     AppendLog($"{(result.Ok ? "УСПЕШНО" : "ОШИБКА")} · {pc.DisplayName} ({address}): {result.Message}");
@@ -341,6 +350,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
             _description.Text = item.Description;
             _script.Text = item.Script;
             _timeout.Value = Math.Clamp(item.TimeoutSeconds, 1, 300);
+            _runAs.SelectedIndex = item.RunAs == "LocalSystem" ? 1 : 0;
         }
         finally { _loading = false; }
     }
@@ -375,6 +385,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
         item.Description = _description.Text.Trim();
         item.Script = _script.Text;
         item.TimeoutSeconds = (int)_timeout.Value;
+        item.RunAs = _runAs.SelectedIndex == 1 ? "LocalSystem" : "InteractiveUser";
         if (!ConfigService.Save())
         {
             MessageBox.Show(this, "Не удалось сохранить команду в config.json.", "Команды", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -405,6 +416,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
         _description.Clear();
         _script.Clear();
         _timeout.Value = 60;
+        _runAs.SelectedIndex = 0;
     }
 
     public void ApplyTheme()
