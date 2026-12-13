@@ -48,6 +48,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
         _commands.Dock = DockStyle.Fill;
         _commands.IntegralHeight = false;
         _commands.SelectedIndexChanged += (_, _) => LoadSelected();
+        _commands.DoubleClick += async (_, _) => await RunSelectedAsync();
         _new.Text = "+ Создать";
         _new.Dock = DockStyle.Bottom;
         _new.Height = 36;
@@ -135,6 +136,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
         actions.Controls.Add(_delete);
         editor.Controls.Add(actions, 0, 7);
 
+        var targetGroup = new GroupBox { Text = "Компьютеры выбранного кабинета", Dock = DockStyle.Fill, Padding = new Padding(6) };
         var targets = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         targets.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         targets.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 108));
@@ -153,7 +155,8 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
         targetActions.Controls.Add(_selectAll);
         targetActions.Controls.Add(selectNone);
         targets.Controls.Add(targetActions, 1, 0);
-        editor.Controls.Add(targets, 0, 8);
+        targetGroup.Controls.Add(targets);
+        editor.Controls.Add(targetGroup, 0, 8);
 
         _log.Dock = DockStyle.Fill;
         _log.ReadOnly = true;
@@ -228,11 +231,16 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
     private async Task RunSelectedAsync()
     {
         if (_running || _commands.SelectedItem is not CustomCommandConfig item) return;
-        if (string.IsNullOrWhiteSpace(item.Script))
+        item.Name = _name.Text.Trim();
+        item.Description = _description.Text.Trim();
+        item.Script = _script.Text;
+        item.TimeoutSeconds = (int)_timeout.Value;
+        if (string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(item.Script))
         {
-            MessageBox.Show(this, "В сценарии нет PowerShell-кода.", "Команды", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Укажите название и PowerShell-код сценария.", "Команды", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
+        if (!ConfigService.Save()) return;
 
         var targets = _computers.CheckedItems.Cast<ComputerEntry>().ToList();
         if (targets.Count == 0)
