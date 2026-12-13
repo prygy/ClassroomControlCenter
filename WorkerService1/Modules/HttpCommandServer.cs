@@ -202,11 +202,24 @@ public sealed class HttpCommandServer : BackgroundService
                     !timeoutElement.TryGetInt32(out int timeoutSeconds))
                     return new(false, "Не указан корректный лимит времени.");
 
-                var execution = await PowerShellExecutionService.ExecuteAsync(
-                    scriptElement.GetString() ?? "",
-                    timeoutSeconds,
-                    request.RemoteEndPoint?.Address.ToString() ?? "unknown",
-                    _logger);
+                string runAs = root.TryGetProperty("runAs", out var runAsElement) &&
+                    runAsElement.ValueKind == JsonValueKind.String
+                    ? runAsElement.GetString() ?? "LocalSystem"
+                    : "LocalSystem";
+
+                var execution = runAs.Equals("InteractiveUser", StringComparison.OrdinalIgnoreCase)
+                    ? await InteractivePowerShellExecutionService.ExecuteAsync(
+                        scriptElement.GetString() ?? "",
+                        timeoutSeconds,
+                        request.RemoteEndPoint?.Address.ToString() ?? "unknown",
+                        _logger)
+                    : runAs.Equals("LocalSystem", StringComparison.OrdinalIgnoreCase)
+                        ? await PowerShellExecutionService.ExecuteAsync(
+                            scriptElement.GetString() ?? "",
+                            timeoutSeconds,
+                            request.RemoteEndPoint?.Address.ToString() ?? "unknown",
+                            _logger)
+                        : (false, "Неизвестный режим выполнения PowerShell.", (object)new { });
                 return new CommandResult(execution.Success, execution.Message, execution.Data);
             }
 
