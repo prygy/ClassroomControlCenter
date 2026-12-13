@@ -202,11 +202,12 @@ public sealed class HttpCommandServer : BackgroundService
                     !timeoutElement.TryGetInt32(out int timeoutSeconds))
                     return new(false, "Не указан корректный лимит времени.");
 
-                return await PowerShellExecutionService.ExecuteAsync(
+                var execution = await PowerShellExecutionService.ExecuteAsync(
                     scriptElement.GetString() ?? "",
                     timeoutSeconds,
                     request.RemoteEndPoint?.Address.ToString() ?? "unknown",
                     _logger);
+                return new CommandResult(execution.Success, execution.Message, execution.Data);
             }
 
             string[] allowed =
