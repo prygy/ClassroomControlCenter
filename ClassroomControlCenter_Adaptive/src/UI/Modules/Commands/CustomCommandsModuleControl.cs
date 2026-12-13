@@ -23,7 +23,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
     private bool _running;
 
     public string ModuleTitle => "Команды";
-    public string ModuleSubtitle => "Создание и редактирование пользовательских PowerShell-команд";
+    public string ModuleSubtitle => "Готовые и пользовательские сценарии · запуск от LocalSystem";
 
     public CustomCommandsModuleControl()
     {
@@ -303,7 +303,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
         if (IsDisposed) return;
         if (InvokeRequired)
         {
-            try { BeginInvoke(() => AppendLog(message)); } catch { }
+            try { BeginInvoke(new Action(() => AppendLog(message))); } catch { }
             return;
         }
         _log.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
