@@ -7,9 +7,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <StartupObject>test1.Program</StartupObject>
     <AssemblyName>ClassroomControlCenter</AssemblyName>
-    <Version>1.0.1.10</Version>
-    <AssemblyVersion>1.0.1.10</AssemblyVersion>
-    <FileVersion>1.0.1.10</FileVersion>
+    <Version>1.0.1.11</Version>
+    <AssemblyVersion>1.0.1.11</AssemblyVersion>
+    <FileVersion>1.0.1.11</FileVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>Resources\ClassroomControlCenter.ico</ApplicationIcon>
   </PropertyGroup>
