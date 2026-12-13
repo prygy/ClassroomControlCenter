@@ -259,7 +259,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
 
         string executionMode = item.RunAs == "LocalSystem" ? "LocalSystem (полные системные права)" : "пользователя Windows в активном сеансе";
         if (MessageBox.Show(this,
-            $"Запустить сценарий «{item.Name}» на {targets.Count} ПК от имени {executionMode}?\\n\\n" +
+            $"Запустить сценарий «{item.Name}» на {targets.Count} ПК от имени {executionMode}?\n\n" +
             "Выполняйте только доверенный код. Режим пользователя использует его текущий токен Windows и не обходит UAC.",
             "Подтверждение запуска", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
