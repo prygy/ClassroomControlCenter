@@ -157,7 +157,7 @@ public sealed class HttpCommandServer : BackgroundService
         if (!request.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase))
             return new(false, "Требуется POST.");
 
-        if (request.ContentLength64 > 16 * 1024)
+        if (request.ContentLength64 > 96 * 1024)
             return new(false, "Слишком большой запрос.");
 
         using var buffer = new MemoryStream();
@@ -165,7 +165,7 @@ public sealed class HttpCommandServer : BackgroundService
         int read;
         while ((read = await request.InputStream.ReadAsync(chunk.AsMemory())) > 0)
         {
-            if (buffer.Length + read > 16 * 1024)
+            if (buffer.Length + read > 96 * 1024)
                 return new(false, "Слишком большой запрос.");
             buffer.Write(chunk, 0, read);
         }
@@ -191,6 +191,24 @@ public sealed class HttpCommandServer : BackgroundService
                 return new(false, "Некорректный формат команды.");
 
             string name = nameElement.GetString() ?? "";
+
+            if (name.Equals("PowerShell.Execute", StringComparison.Ordinal))
+            {
+                if (!root.TryGetProperty("script", out var scriptElement) ||
+                    scriptElement.ValueKind != JsonValueKind.String)
+                    return new(false, "Не указан PowerShell-код.");
+                if (!root.TryGetProperty("timeoutSeconds", out var timeoutElement) ||
+                    timeoutElement.ValueKind != JsonValueKind.Number ||
+                    !timeoutElement.TryGetInt32(out int timeoutSeconds))
+                    return new(false, "Не указан корректный лимит времени.");
+
+                return await PowerShellExecutionService.ExecuteAsync(
+                    scriptElement.GetString() ?? "",
+                    timeoutSeconds,
+                    request.RemoteEndPoint?.Address.ToString() ?? "unknown",
+                    _logger);
+            }
+
             string[] allowed =
             [
                 "Agent.GetStatus",
