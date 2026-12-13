@@ -219,7 +219,7 @@ public sealed class CustomCommandsModuleControl : UserControl, IAdminModule
         var classroom = ConfigService.GetSelectedClassroom();
         if (classroom == null) return;
         foreach (var pc in classroom.Computers)
-            _computers.Items.Add(pc, true);
+            _computers.Items.Add(pc, false);
     }
 
     private void SetAllComputers(bool check)
