@@ -157,7 +157,7 @@ public sealed class HttpCommandServer : BackgroundService
         if (!request.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase))
             return new(false, "Требуется POST.");
 
-        if (request.ContentLength64 > 96 * 1024)
+        if (request.ContentLength64 > 256 * 1024)
             return new(false, "Слишком большой запрос.");
 
         using var buffer = new MemoryStream();
@@ -165,7 +165,7 @@ public sealed class HttpCommandServer : BackgroundService
         int read;
         while ((read = await request.InputStream.ReadAsync(chunk.AsMemory())) > 0)
         {
-            if (buffer.Length + read > 96 * 1024)
+            if (buffer.Length + read > 256 * 1024)
                 return new(false, "Слишком большой запрос.");
             buffer.Write(chunk, 0, read);
         }
