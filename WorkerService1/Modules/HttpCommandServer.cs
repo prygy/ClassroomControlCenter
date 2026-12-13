@@ -219,7 +219,7 @@ public sealed class HttpCommandServer : BackgroundService
                             timeoutSeconds,
                             request.RemoteEndPoint?.Address.ToString() ?? "unknown",
                             _logger)
-                        : (false, "Неизвестный режим выполнения PowerShell.", (object)new { });
+                        : (Success: false, Message: "Неизвестный режим выполнения PowerShell.", Data: (object)new { });
                 return new CommandResult(execution.Success, execution.Message, execution.Data);
             }
 
